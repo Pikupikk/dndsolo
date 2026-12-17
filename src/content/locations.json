@@ -1,0 +1,10 @@
+[
+  { "id": "desa-hilir", "name": "Desa Hilir", "links": ["kota-ambar", "tambang-tua"] },
+  { "id": "kota-ambar", "name": "Kota Ambar", "links": ["desa-hilir", "hutan-rimbun", "pemakaman", "rawa-kabut"] },
+  { "id": "tambang-tua", "name": "Tambang Tua", "links": ["desa-hilir"] },
+  { "id": "hutan-rimbun", "name": "Hutan Rimbun", "links": ["kota-ambar", "gunung-kelam", "reruntuhan"] },
+  { "id": "gunung-kelam", "name": "Gunung Kelam", "links": ["hutan-rimbun"] },
+  { "id": "reruntuhan", "name": "Reruntuhan", "links": ["hutan-rimbun"] },
+  { "id": "pemakaman", "name": "Pemakaman", "links": ["kota-ambar"] },
+  { "id": "rawa-kabut", "name": "Rawa Kabut", "links": ["kota-ambar"] }
+]

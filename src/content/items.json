@@ -1,0 +1,56 @@
+[
+  {
+    "id": "iron-sword",
+    "name": "Pedang Besi",
+    "description": "Pedang sederhana untuk pertarungan jarak dekat.",
+    "category": "equipment",
+    "stackable": false,
+    "slot": "weapon"
+  },
+  {
+    "id": "dagger",
+    "name": "Belati",
+    "description": "Senjata ringan yang mudah dibawa.",
+    "category": "equipment",
+    "stackable": false,
+    "slot": "weapon"
+  },
+  {
+    "id": "wooden-staff",
+    "name": "Tongkat Kayu",
+    "description": "Tongkat sederhana milik seorang penyihir.",
+    "category": "equipment",
+    "stackable": false,
+    "slot": "weapon"
+  },
+  {
+    "id": "traveler-clothes",
+    "name": "Pakaian Petualang",
+    "description": "Pakaian sederhana untuk perjalanan.",
+    "category": "equipment",
+    "stackable": false,
+    "slot": "body"
+  },
+  {
+    "id": "ration",
+    "name": "Ransum",
+    "description": "Bekal makanan untuk perjalanan.",
+    "category": "consumable",
+    "stackable": true,
+    "effect": {
+      "survival": "hunger",
+      "recovery": 30
+    }
+  },
+  {
+    "id": "water-flask",
+    "name": "Air Minum",
+    "description": "Satu wadah air untuk diminum.",
+    "category": "consumable",
+    "stackable": true,
+    "effect": {
+      "survival": "thirst",
+      "recovery": 40
+    }
+  }
+]
