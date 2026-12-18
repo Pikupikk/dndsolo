@@ -1,1 +1,182 @@
-[]
+[
+  {
+    "id": "scene-desa-hilir",
+    "locationId": "desa-hilir",
+    "title": "Desa Hilir",
+    "summary": "Desa kecil di tepi sungai dengan rumah kayu, sumur umum, gudang, dan papan pengumuman.",
+    "atmosphere": "Tenang pada pagi hari; menjelang malam, suara sungai dan serangga mendominasi.",
+    "landmarks": [
+      "sumur desa",
+      "papan pengumuman",
+      "gudang",
+      "dermaga kecil"
+    ],
+    "services": [
+      "air bersih",
+      "informasi warga"
+    ],
+    "ambientEvents": [
+      "warga menjemur hasil panen",
+      "anak-anak berlarian di dekat sumur",
+      "perahu kecil bersandar di dermaga"
+    ],
+    "dangerLevel": "low"
+  },
+  {
+    "id": "scene-kota-ambar",
+    "locationId": "kota-ambar",
+    "title": "Kota Ambar",
+    "summary": "Kota berdinding batu yang menjadi pusat perdagangan wilayah. Gerbang utama menghadap jalan dari Desa Hilir.",
+    "atmosphere": "Ramai, bising, dan penuh aroma roti, besi panas, serta hewan angkut.",
+    "landmarks": [
+      "gerbang kota",
+      "pasar",
+      "Kedai Tanduk Patah",
+      "Penginapan Lentera Senja",
+      "bengkel Borin",
+      "penjara kota"
+    ],
+    "services": [
+      "pasar",
+      "tavern",
+      "inn",
+      "blacksmith",
+      "herbalist",
+      "food",
+      "drink"
+    ],
+    "ambientEvents": [
+      "pedagang menawarkan dagangan",
+      "penjaga memeriksa kereta masuk",
+      "pandai besi menempa logam",
+      "pengamen tampil di dekat pasar"
+    ],
+    "dangerLevel": "low_to_moderate"
+  },
+  {
+    "id": "scene-tambang-tua",
+    "locationId": "tambang-tua",
+    "title": "Tambang Tua",
+    "summary": "Kompleks tambang yang sebagian besar ditinggalkan setelah kecelakaan. Rel berkarat mengarah ke mulut lorong.",
+    "atmosphere": "Sunyi, lembap, dan dipenuhi bunyi kayu tua yang sesekali berderak.",
+    "landmarks": [
+      "mulut tambang",
+      "gerobak tambang",
+      "pintu lorong tertutup",
+      "pondok pekerja"
+    ],
+    "services": [
+      "tidak ada"
+    ],
+    "ambientEvents": [
+      "debu jatuh dari balok penyangga",
+      "kelelawar keluar dari celah batu"
+    ],
+    "dangerLevel": "moderate"
+  },
+  {
+    "id": "scene-hutan-rimbun",
+    "locationId": "hutan-rimbun",
+    "title": "Hutan Rimbun",
+    "summary": "Hutan lebat yang menghubungkan Kota Ambar dengan Gunung Kelam dan Reruntuhan.",
+    "atmosphere": "Cahaya matahari terpecah oleh kanopi; suara burung kadang berhenti mendadak.",
+    "landmarks": [
+      "bekas perapian",
+      "pohon berongga",
+      "jalur ranger",
+      "aliran kecil"
+    ],
+    "services": [
+      "tidak ada"
+    ],
+    "ambientEvents": [
+      "jejak hewan melintasi tanah basah",
+      "ranting patah dari kejauhan",
+      "angin menggoyangkan kanopi"
+    ],
+    "dangerLevel": "moderate"
+  },
+  {
+    "id": "scene-gunung-kelam",
+    "locationId": "gunung-kelam",
+    "title": "Gunung Kelam",
+    "summary": "Lereng batu gelap dengan jalur sempit dan altar tua yang terlindung dari angin.",
+    "atmosphere": "Dingin, berangin, dan berkabut pada sore menjelang malam.",
+    "landmarks": [
+      "altar batu",
+      "jalur tebing",
+      "ceruk perlindungan"
+    ],
+    "services": [
+      "tidak ada"
+    ],
+    "ambientEvents": [
+      "kerikil longsor kecil",
+      "burung pemangsa berputar di atas puncak"
+    ],
+    "dangerLevel": "high"
+  },
+  {
+    "id": "scene-reruntuhan",
+    "locationId": "reruntuhan",
+    "title": "Reruntuhan",
+    "summary": "Sisa kompleks batu dari peradaban yang tidak lagi dikenal. Ukiran dan pintu tersegel masih bertahan.",
+    "atmosphere": "Hening dan berdebu; gema langkah terdengar lebih lama dari semestinya.",
+    "landmarks": [
+      "pintu batu",
+      "patung pecah",
+      "halaman runtuh",
+      "kompartemen tersembunyi"
+    ],
+    "services": [
+      "tidak ada"
+    ],
+    "ambientEvents": [
+      "debu turun dari langit-langit",
+      "suara batu bergeser jauh di dalam"
+    ],
+    "dangerLevel": "high"
+  },
+  {
+    "id": "scene-pemakaman",
+    "locationId": "pemakaman",
+    "title": "Pemakaman Kota",
+    "summary": "Pemakaman tua di luar tembok kota dengan nisan keluarga dan satu bagian yang jarang dikunjungi.",
+    "atmosphere": "Hening, teduh, dan sedikit lembap; lonceng kota terdengar sayup.",
+    "landmarks": [
+      "rumah penjaga makam",
+      "makam tanpa nama",
+      "pohon cemara tua"
+    ],
+    "services": [
+      "catatan makam"
+    ],
+    "ambientEvents": [
+      "daun kering bergeser tertiup angin",
+      "burung gagak bertengger di nisan"
+    ],
+    "dangerLevel": "low"
+  },
+  {
+    "id": "scene-rawa-kabut",
+    "locationId": "rawa-kabut",
+    "title": "Rawa Kabut",
+    "summary": "Rawa dangkal dengan akar besar, genangan air, dan kabut yang sering menutup pandangan.",
+    "atmosphere": "Lembap, berbau tanah basah, dan sulit memperkirakan jarak.",
+    "landmarks": [
+      "peti terendam",
+      "penanda batu",
+      "gubuk pertapa",
+      "rumpun gelagah"
+    ],
+    "services": [
+      "pengetahuan herbal jika pertapa bersedia membantu"
+    ],
+    "ambientEvents": [
+      "gelembung muncul dari lumpur",
+      "serangga rawa berdengung",
+      "kabut bergerak melawan arah angin"
+    ],
+    "dangerLevel": "high"
+  }
+]

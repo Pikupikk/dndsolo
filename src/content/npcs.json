@@ -1,1 +1,666 @@
-[]
+[
+  {
+    "id": "npc-roderick-guard",
+    "name": "Roderick Vane",
+    "role": "Penjaga gerbang Kota Ambar",
+    "locationId": "kota-ambar",
+    "availability": "always",
+    "personality": [
+      "waspada",
+      "tegas",
+      "adil"
+    ],
+    "description": "Pria berusia sekitar empat puluh tahun dengan bekas luka tipis di dagu dan mantel penjaga yang mulai pudar.",
+    "dialogueStyle": "Singkat, formal, tidak mudah percaya pada orang asing.",
+    "knowledge": [
+      "aturan masuk Kota Ambar",
+      "keadaan keamanan gerbang",
+      "kabar umum yang beredar di kota"
+    ],
+    "inventory": [
+      "iron-sword"
+    ],
+    "opinion": 0,
+    "opinionRules": {
+      "positive": [
+        "membantu warga",
+        "bersikap jujur",
+        "melaporkan bahaya"
+      ],
+      "negative": [
+        "mengancam penjaga",
+        "mencoba menyelinap",
+        "membuat keributan"
+      ]
+    },
+    "secret": {
+      "summary": "Ia menerima surat anonim tentang gerakan mencurigakan di Rawa Kabut.",
+      "discoveryConditions": [
+        "opinionAtLeast:2",
+        "askAbout:rawa-kabut"
+      ],
+      "revealToNarratorOnlyWhenUnlocked": true
+    },
+    "services": [],
+    "tags": [
+      "guard",
+      "city",
+      "gate"
+    ]
+  },
+  {
+    "id": "npc-mara-innkeeper",
+    "name": "Mara Tembaga",
+    "role": "Pemilik Penginapan Lentera Senja",
+    "locationId": "kota-ambar",
+    "availability": "day_and_night",
+    "personality": [
+      "ramah",
+      "praktis",
+      "tajam_mengamati"
+    ],
+    "description": "Perempuan paruh baya dengan rambut dikepang dan celemek penuh noda tepung.",
+    "dialogueStyle": "Hangat, suka menyelipkan humor dan gosip.",
+    "knowledge": [
+      "kamar yang tersedia",
+      "harga makanan dan penginapan",
+      "kabar para pelancong"
+    ],
+    "inventory": [
+      "ration",
+      "herbal-tea",
+      "apple"
+    ],
+    "opinion": 0,
+    "opinionRules": {
+      "positive": [
+        "membayar dengan jujur",
+        "menghormati pekerja penginapan"
+      ],
+      "negative": [
+        "merusak barang",
+        "mengganggu tamu"
+      ]
+    },
+    "secret": {
+      "summary": "Mara pernah menyembunyikan seorang kurir yang diburu orang tak dikenal.",
+      "discoveryConditions": [
+        "opinionAtLeast:3",
+        "askAbout:kurir"
+      ],
+      "revealToNarratorOnlyWhenUnlocked": true
+    },
+    "services": [
+      "inn",
+      "food",
+      "drink"
+    ],
+    "tags": [
+      "innkeeper",
+      "merchant",
+      "rumor"
+    ]
+  },
+  {
+    "id": "npc-borin-blacksmith",
+    "name": "Borin Palu-Arang",
+    "role": "Pandai besi Kota Ambar",
+    "locationId": "kota-ambar",
+    "availability": "daytime",
+    "personality": [
+      "blak-blakan",
+      "teliti",
+      "keras_kepala"
+    ],
+    "description": "Dwarf bertubuh kekar dengan lengan penuh bekas luka bakar dan janggut diikat cincin besi.",
+    "dialogueStyle": "Langsung ke pokok masalah, tidak suka basa-basi.",
+    "knowledge": [
+      "peralatan logam",
+      "kondisi tambang",
+      "kualitas senjata"
+    ],
+    "inventory": [
+      "iron-sword",
+      "dagger",
+      "scrap-iron"
+    ],
+    "opinion": 0,
+    "opinionRules": {
+      "positive": [
+        "membawa bahan logam",
+        "menghargai hasil kerja pandai besi"
+      ],
+      "negative": [
+        "menawar secara kasar",
+        "merusak peralatan bengkel"
+      ]
+    },
+    "secret": {
+      "summary": "Borin mengenali lambang pada Lencana Tambang dan tahu pemilik terakhirnya.",
+      "discoveryConditions": [
+        "showItem:mine-token"
+      ],
+      "revealToNarratorOnlyWhenUnlocked": true
+    },
+    "services": [
+      "blacksmith",
+      "repair"
+    ],
+    "tags": [
+      "blacksmith",
+      "merchant",
+      "craft"
+    ]
+  },
+  {
+    "id": "npc-elira-apothecary",
+    "name": "Elira Senja",
+    "role": "Tabib dan peracik herbal",
+    "locationId": "kota-ambar",
+    "availability": "daytime",
+    "personality": [
+      "tenang",
+      "penasaran",
+      "berempati"
+    ],
+    "description": "Perempuan muda dengan tas herbal dan jari yang sering ternoda getah tanaman.",
+    "dialogueStyle": "Lembut, teliti, sering bertanya balik.",
+    "knowledge": [
+      "tanaman obat",
+      "jamur hutan",
+      "penyakit umum dalam dunia permainan"
+    ],
+    "inventory": [
+      "healing-herb",
+      "empty-vial",
+      "herbal-tea"
+    ],
+    "opinion": 0,
+    "opinionRules": {
+      "positive": [
+        "membawa bahan herbal",
+        "menolong orang sakit"
+      ],
+      "negative": [
+        "mengambil bahan tanpa izin",
+        "merusak tanaman langka"
+      ]
+    },
+    "secret": {
+      "summary": "Elira sedang mencari saudara yang hilang di sekitar Tambang Tua.",
+      "discoveryConditions": [
+        "opinionAtLeast:2",
+        "askAbout:family"
+      ],
+      "revealToNarratorOnlyWhenUnlocked": true
+    },
+    "services": [
+      "herbalist"
+    ],
+    "tags": [
+      "healer",
+      "herbalist",
+      "quest"
+    ]
+  },
+  {
+    "id": "npc-jorek-bartender",
+    "name": "Jorek Pancing",
+    "role": "Penjaga bar di Kedai Tanduk Patah",
+    "locationId": "kota-ambar",
+    "availability": "evening_and_night",
+    "personality": [
+      "jenaka",
+      "waspada",
+      "pandai_membaca_situasi"
+    ],
+    "description": "Pria kurus dengan kumis tebal dan satu anting tembaga. Ia hafal wajah pelanggan tetap.",
+    "dialogueStyle": "Santai, penuh sindiran ringan dan cerita setengah benar.",
+    "knowledge": [
+      "gosip kota",
+      "pelanggan tetap",
+      "rumor perjalanan",
+      "permainan dadu lokal"
+    ],
+    "inventory": [
+      "herbal-tea",
+      "dried-fish",
+      "tarnished-coin"
+    ],
+    "opinion": 0,
+    "opinionRules": {
+      "positive": [
+        "membeli minuman",
+        "bermain jujur",
+        "menjaga rahasia"
+      ],
+      "negative": [
+        "membuat keributan",
+        "menipu pelanggan"
+      ]
+    },
+    "secret": {
+      "summary": "Jorek pernah melihat seseorang membawa kompas ambar menuju Reruntuhan.",
+      "discoveryConditions": [
+        "opinionAtLeast:2",
+        "askAbout:amber-compass"
+      ],
+      "revealToNarratorOnlyWhenUnlocked": true
+    },
+    "services": [
+      "tavern",
+      "rumors"
+    ],
+    "tags": [
+      "bartender",
+      "rumor",
+      "games"
+    ]
+  },
+  {
+    "id": "npc-sella-market",
+    "name": "Sella Wangi",
+    "role": "Pedagang pasar",
+    "locationId": "kota-ambar",
+    "availability": "daytime",
+    "personality": [
+      "cepat_bicara",
+      "cerdik",
+      "ramah"
+    ],
+    "description": "Pedagang manusia dengan kios penuh buah, kain, dan barang bekas yang masih layak.",
+    "dialogueStyle": "Ceria, persuasif, gemar menawarkan barang tambahan.",
+    "knowledge": [
+      "harga pasar",
+      "kebutuhan warga",
+      "barang yang sedang langka"
+    ],
+    "inventory": [
+      "apple",
+      "ration",
+      "torn-cloth",
+      "hemp-rope",
+      "cracked-mug"
+    ],
+    "opinion": 0,
+    "opinionRules": {
+      "positive": [
+        "berdagang dengan sopan",
+        "membeli barang"
+      ],
+      "negative": [
+        "mencuri dagangan",
+        "mengacaukan kios"
+      ]
+    },
+    "secret": {
+      "summary": "Sella kadang membeli barang temuan dari penggali reruntuhan tanpa bertanya asalnya.",
+      "discoveryConditions": [
+        "opinionAtLeast:2",
+        "askAbout:ruins"
+      ],
+      "revealToNarratorOnlyWhenUnlocked": true
+    },
+    "services": [
+      "market",
+      "merchant"
+    ],
+    "tags": [
+      "merchant",
+      "market"
+    ]
+  },
+  {
+    "id": "npc-tomas-village-elder",
+    "name": "Tomas Hilir",
+    "role": "Tetua Desa Hilir",
+    "locationId": "desa-hilir",
+    "availability": "daytime",
+    "personality": [
+      "bijaksana",
+      "hati-hati",
+      "protektif"
+    ],
+    "description": "Pria tua yang berjalan dengan tongkat kayu dan mengenal hampir semua keluarga desa.",
+    "dialogueStyle": "Pelan, penuh perumpamaan, tetapi jelas.",
+    "knowledge": [
+      "sejarah Desa Hilir",
+      "jalur ke Tambang Tua",
+      "keadaan penduduk desa"
+    ],
+    "inventory": [
+      "wooden-staff",
+      "old-letter"
+    ],
+    "opinion": 0,
+    "opinionRules": {
+      "positive": [
+        "membantu warga desa",
+        "mendengarkan dengan hormat"
+      ],
+      "negative": [
+        "mengancam penduduk",
+        "mengabaikan keselamatan warga"
+      ]
+    },
+    "secret": {
+      "summary": "Tomas mengetahui bahwa terowongan tambang lama pernah ditutup setelah para pekerja mendengar suara dari bawah tanah.",
+      "discoveryConditions": [
+        "opinionAtLeast:2",
+        "askAbout:mine"
+      ],
+      "revealToNarratorOnlyWhenUnlocked": true
+    },
+    "services": [
+      "rumors",
+      "local_guidance"
+    ],
+    "tags": [
+      "elder",
+      "quest",
+      "village"
+    ]
+  },
+  {
+    "id": "npc-nima-ferryman",
+    "name": "Nima Arus",
+    "role": "Pengemudi perahu desa",
+    "locationId": "desa-hilir",
+    "availability": "daytime",
+    "personality": [
+      "santai",
+      "pemberani",
+      "suka_bercanda"
+    ],
+    "description": "Pemuda berkulit gelap matahari dengan perahu kecil yang selalu ia rawat.",
+    "dialogueStyle": "Akrab, suka melebih-lebihkan cerita perjalanan.",
+    "knowledge": [
+      "arus sungai",
+      "cuaca",
+      "jalur air sekitar desa"
+    ],
+    "inventory": [
+      "hemp-rope",
+      "water-flask"
+    ],
+    "opinion": 0,
+    "opinionRules": {
+      "positive": [
+        "membayar jasa",
+        "membantu merawat perahu"
+      ],
+      "negative": [
+        "mengotori sungai",
+        "mengabaikan keselamatan perahu"
+      ]
+    },
+    "secret": {
+      "summary": "Nima pernah menemukan peti kecil tersangkut di akar dekat rawa, tetapi tidak berani membukanya.",
+      "discoveryConditions": [
+        "opinionAtLeast:2",
+        "askAbout:crate"
+      ],
+      "revealToNarratorOnlyWhenUnlocked": true
+    },
+    "services": [
+      "ferry"
+    ],
+    "tags": [
+      "ferryman",
+      "travel"
+    ]
+  },
+  {
+    "id": "npc-oren-miner",
+    "name": "Oren Batu",
+    "role": "Mantan penambang",
+    "locationId": "tambang-tua",
+    "availability": "daytime",
+    "personality": [
+      "pendiam",
+      "cemas",
+      "setia_kawan"
+    ],
+    "description": "Pria berbahu lebar dengan helm tambang retak dan batuk yang sesekali kambuh.",
+    "dialogueStyle": "Berhenti sejenak sebelum menjawab, seolah menimbang setiap kata.",
+    "knowledge": [
+      "lorong tambang yang aman",
+      "kecelakaan tambang",
+      "tanda bahaya di terowongan"
+    ],
+    "inventory": [
+      "mine-token",
+      "torch",
+      "scrap-iron"
+    ],
+    "opinion": 0,
+    "opinionRules": {
+      "positive": [
+        "membantu mencari rekan lama",
+        "membawa perlengkapan"
+      ],
+      "negative": [
+        "memaksa masuk lorong berbahaya",
+        "menertawakan ketakutannya"
+      ]
+    },
+    "secret": {
+      "summary": "Oren meninggalkan alat dan catatan di ruang tambang terdalam sebelum melarikan diri.",
+      "discoveryConditions": [
+        "opinionAtLeast:2",
+        "askAbout:deep-shaft"
+      ],
+      "revealToNarratorOnlyWhenUnlocked": true
+    },
+    "services": [],
+    "tags": [
+      "miner",
+      "mine",
+      "survivor"
+    ]
+  },
+  {
+    "id": "npc-lysa-ranger",
+    "name": "Lysa Ranting",
+    "role": "Penjaga jalur Hutan Rimbun",
+    "locationId": "hutan-rimbun",
+    "availability": "daytime",
+    "personality": [
+      "mandiri",
+      "waspada",
+      "peduli_alam"
+    ],
+    "description": "Ranger berkerudung hijau dengan busur tersampir dan sepatu penuh lumpur.",
+    "dialogueStyle": "Ringkas, mengamati lebih banyak daripada berbicara.",
+    "knowledge": [
+      "jalur hutan",
+      "jejak hewan",
+      "tanda bahaya menuju gunung dan reruntuhan"
+    ],
+    "inventory": [
+      "hemp-rope",
+      "wolf-pelt",
+      "healing-herb"
+    ],
+    "opinion": 0,
+    "opinionRules": {
+      "positive": [
+        "menghormati hutan",
+        "menolong hewan terluka"
+      ],
+      "negative": [
+        "membakar hutan",
+        "memburu tanpa alasan"
+      ]
+    },
+    "secret": {
+      "summary": "Lysa mengetahui jalan kecil menuju reruntuhan yang tidak tercatat di peta umum.",
+      "discoveryConditions": [
+        "opinionAtLeast:3",
+        "askAbout:hidden-trail"
+      ],
+      "revealToNarratorOnlyWhenUnlocked": true
+    },
+    "services": [
+      "trail_guidance"
+    ],
+    "tags": [
+      "ranger",
+      "forest",
+      "guide"
+    ]
+  },
+  {
+    "id": "npc-sister-vedra",
+    "name": "Suster Vedra",
+    "role": "Penjaga makam",
+    "locationId": "pemakaman",
+    "availability": "day_and_night",
+    "personality": [
+      "khidmat",
+      "tenang",
+      "sangat_peka"
+    ],
+    "description": "Perempuan tua berjubah kelabu yang merawat makam tanpa banyak bicara.",
+    "dialogueStyle": "Lembut dan penuh jeda, tidak suka orang yang mengganggu makam.",
+    "knowledge": [
+      "riwayat pemakaman",
+      "nama keluarga lama",
+      "ritual penghormatan"
+    ],
+    "inventory": [
+      "herbal-tea",
+      "old-letter"
+    ],
+    "opinion": 0,
+    "opinionRules": {
+      "positive": [
+        "menghormati makam",
+        "membantu merawat nisan"
+      ],
+      "negative": [
+        "menjarah makam",
+        "merusak nisan"
+      ]
+    },
+    "secret": {
+      "summary": "Satu makam tanpa nama sebenarnya milik penjaga kota yang menghilang puluhan tahun lalu.",
+      "discoveryConditions": [
+        "inspect:nameless-grave",
+        "askAbout:old-warden"
+      ],
+      "revealToNarratorOnlyWhenUnlocked": true
+    },
+    "services": [
+      "grave_records"
+    ],
+    "tags": [
+      "caretaker",
+      "cemetery",
+      "lore"
+    ]
+  },
+  {
+    "id": "npc-kell-swamp-hermit",
+    "name": "Kell Lumut",
+    "role": "Pertapa Rawa Kabut",
+    "locationId": "rawa-kabut",
+    "availability": "unpredictable",
+    "personality": [
+      "eksentrik",
+      "curiga",
+      "cerdas"
+    ],
+    "description": "Pertapa kurus dengan mantel dari kain tambalan dan tongkat penuh ikatan akar.",
+    "dialogueStyle": "Berbicara dengan teka-teki, tetapi jawabannya sering berguna.",
+    "knowledge": [
+      "tanaman rawa",
+      "kabut beracun dalam legenda",
+      "jejak orang yang melewati rawa"
+    ],
+    "inventory": [
+      "blackfen-reed",
+      "mooncap-mushroom",
+      "amber-shard"
+    ],
+    "opinion": -1,
+    "opinionRules": {
+      "positive": [
+        "membawa tanaman rawa",
+        "menjawab teka-teki dengan jujur"
+      ],
+      "negative": [
+        "mengotori rawa",
+        "mengancam pertapa"
+      ]
+    },
+    "secret": {
+      "summary": "Kell pernah menjadi peneliti artefak dan mengenali simbol pada Berhala Obsidian Tersegel.",
+      "discoveryConditions": [
+        "showItem:sealed-obsidian-idol",
+        "opinionAtLeast:2"
+      ],
+      "revealToNarratorOnlyWhenUnlocked": true
+    },
+    "services": [
+      "herbal_knowledge"
+    ],
+    "tags": [
+      "hermit",
+      "swamp",
+      "lore"
+    ]
+  },
+  {
+    "id": "npc-ruin-scholar",
+    "name": "Aven Rel",
+    "role": "Peneliti reruntuhan",
+    "locationId": "reruntuhan",
+    "availability": "daytime",
+    "personality": [
+      "penasaran",
+      "ceroboh",
+      "cerdas"
+    ],
+    "description": "Peneliti muda dengan buku catatan penuh sketsa dan tas yang terlalu berat.",
+    "dialogueStyle": "Cepat, antusias, sering lupa bahwa orang lain belum memahami temuannya.",
+    "knowledge": [
+      "simbol reruntuhan",
+      "arsitektur kuno",
+      "fragmen peta"
+    ],
+    "inventory": [
+      "ancient-map-fragment",
+      "empty-vial",
+      "glowstone-dust"
+    ],
+    "opinion": 0,
+    "opinionRules": {
+      "positive": [
+        "berbagi temuan",
+        "membantu mengangkat perlengkapan"
+      ],
+      "negative": [
+        "merusak prasasti",
+        "mengambil catatan tanpa izin"
+      ]
+    },
+    "secret": {
+      "summary": "Aven menemukan ruang tersembunyi tetapi belum berani masuk sendirian.",
+      "discoveryConditions": [
+        "opinionAtLeast:2",
+        "askAbout:hidden-room"
+      ],
+      "revealToNarratorOnlyWhenUnlocked": true
+    },
+    "services": [
+      "lore",
+      "research"
+    ],
+    "tags": [
+      "scholar",
+      "ruins",
+      "quest"
+    ]
+  }
+]

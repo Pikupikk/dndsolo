@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { applyAction, type Action } from "@/engine/apply-action";
+import { listEnemies, performCombatAction, startCombat, type CombatPlayerAction } from "@/engine/combat";
 import { CLASSES, RACES } from "@/engine/character";
 import { modifier } from "@/engine/dice";
 import { clock, warnings } from "@/engine/survival";
@@ -11,7 +12,7 @@ import { buildNarratorContext } from "@/narrator/context-builder";
 import type { NarratorChoice, NarratorResponse } from "@/narrator/types";
 import { localSave } from "@/storage/local";
 import { useGameStore } from "@/store/game-store";
-import { equipItem, getItemDefinition, unequipItem } from "@/engine/inventory";
+import { equipItem, getItemDefinition, normalizeEquipment, unequipItem } from "@/engine/inventory";
 import type { EquipmentSlot, ItemCategory } from "@/engine/types";
 import { storySave } from "@/storage/story";
 import type { InterpretedAction } from "@/narrator/action-interpreter";
@@ -42,6 +43,20 @@ const inventoryCategories: {
   { id: "special", label: "Special Items" },
 ];
 
+const equipmentSlots: { id: EquipmentSlot; label: string }[] = [
+  { id: "head", label: "Head" },
+  { id: "neck", label: "Neck" },
+  { id: "body", label: "Body / Armor" },
+  { id: "mainHand", label: "Main Hand" },
+  { id: "offHand", label: "Off Hand" },
+  { id: "hands", label: "Hands" },
+  { id: "waist", label: "Waist" },
+  { id: "legs", label: "Legs" },
+  { id: "feet", label: "Feet" },
+  { id: "ring1", label: "Ring 1" },
+  { id: "ring2", label: "Ring 2" },
+];
+
 const tabs: { id: Tab; label: string; icon: string }[] = [
   { id: "cerita", label: "Cerita", icon: "▤" },
   { id: "map", label: "Map", icon: "▦" },
@@ -49,9 +64,48 @@ const tabs: { id: Tab; label: string; icon: string }[] = [
   { id: "hero", label: "Hero", icon: "♙" },
 ];
 
+async function requestNarrator(
+  body: Record<string, unknown>,
+  maxRetries = 3,
+): Promise<{ response: Response; data: Record<string, unknown> }> {
+  let retries = 0;
+
+  while (true) {
+    const response = await fetch("/api/narrator", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+    const data = (await response.json().catch(() => ({}))) as Record<
+      string,
+      unknown
+    >;
+
+    if (response.status !== 429 || retries >= maxRetries) {
+      return { response, data };
+    }
+
+    const headerRetry = Number(response.headers.get("Retry-After"));
+    const bodyRetry = Number(data.retryAfter);
+    const retrySeconds =
+      Number.isFinite(bodyRetry) && bodyRetry > 0
+        ? bodyRetry
+        : Number.isFinite(headerRetry) && headerRetry > 0
+          ? headerRetry
+          : 15;
+
+    retries += 1;
+    await new Promise((resolve) =>
+      setTimeout(resolve, (retrySeconds + 1) * 1000),
+    );
+  }
+}
+
 function MapViewer() {
   const [scale, setScale] = useState(1);
   const [position, setPosition] = useState({ x: 0, y: 0 });
+  const mapContainerRef = useRef<HTMLDivElement>(null);
 
   const dragRef = useRef({
     active: false,
@@ -135,10 +189,31 @@ function MapViewer() {
     dragRef.current.active = false;
   }
 
-  function handleWheel(e: React.WheelEvent<HTMLDivElement>) {
-    e.preventDefault();
-    zoom(e.deltaY < 0 ? 0.2 : -0.2);
-  }
+  useEffect(() => {
+    const element = mapContainerRef.current;
+    if (!element) return;
+
+    function handleWheel(event: WheelEvent) {
+      event.preventDefault();
+
+      setScale((current) => {
+        const amount = event.deltaY < 0 ? 0.2 : -0.2;
+        const next = Math.min(3, Math.max(1, current + amount));
+
+        if (next === 1) {
+          setPosition({ x: 0, y: 0 });
+        }
+
+        return next;
+      });
+    }
+
+    element.addEventListener("wheel", handleWheel, { passive: false });
+
+    return () => {
+      element.removeEventListener("wheel", handleWheel);
+    };
+  }, []);
 
   function resetMap() {
     setScale(1);
@@ -148,19 +223,19 @@ function MapViewer() {
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       <div
+        ref={mapContainerRef}
         className="relative min-h-0 flex-1 w-full overflow-hidden bg-zinc-900"
         onPointerDown={startDrag}
         onPointerMove={moveDrag}
         onPointerUp={stopDrag}
         onPointerCancel={stopDrag}
-        onWheel={handleWheel}
         style={{ touchAction: "none" }}
       >
         <img
           src="/assets/maps/world-map.png"
           alt="Peta Dunia"
           draggable={false}
-          className="absolute inset-0 h-full w-full select-none object-cover"
+          className="absolute inset-0 h-full w-full select-none object-contain"
           style={{
             transform: `translate(${position.x}px, ${position.y}px) scale(${scale})`,
             transformOrigin: "center",
@@ -215,11 +290,13 @@ export default function PlayPage() {
   const [log, setLog] = useState<string[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
-  const [imageFailed, setImageFailed] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [narratorChoices, setNarratorChoices] = useState<NarratorChoice[]>([]);
   const [storyLoaded, setStoryLoaded] = useState(false);
 
   const introStartedRef = useRef(false);
+  const actionLockRef = useRef(false);
 
   useEffect(() => {
     const savedStory = storySave.load();
@@ -240,36 +317,116 @@ export default function PlayPage() {
     });
   }, [log, narratorChoices, storyLoaded]);
 
-  useEffect(() => {
-    setImageFailed(false);
-  }, [game?.locationId]);
+  function saveCombatResult(result: { state: typeof game; message: string; ended: boolean }) {
+    if (!result.state) return;
+    setGame(result.state);
+    localSave.save(result.state);
+    setLog([result.message]);
+    setNarratorChoices([]);
+    if (result.ended || !result.state.combat) setDiceRequest(null);
+  }
+
+  function beginEncounter(enemyId: string) {
+    if (!game || game.combat || sending) return;
+    const result = startCombat(game, enemyId);
+    saveCombatResult(result);
+  }
+
+  function runCombatAction(action: CombatPlayerAction) {
+    if (!game || !game.combat || sending) return;
+    const result = performCombatAction(game, action);
+    saveCombatResult(result);
+  }
+
+  function requestCombatRoll(
+    label: string,
+    sides: 4 | 6 | 8 | 10 | 12 | 20,
+    onRoll: (value: number) => void,
+  ) {
+    setDiceRequest({
+      label,
+      sides,
+      locked: false,
+      run: (value: number) => {
+        onRoll(value);
+        return `${label}: ${value}`;
+      },
+    });
+  }
+
+  function requestAttackRoll() {
+    if (!game?.combat) return;
+    requestCombatRoll("Attack Roll", 20, (attackRoll) => {
+      const weaponId = game.hero.equipment.mainHand;
+      const damageDie: 4 | 6 | 8 = weaponId === "iron-sword"
+        ? 8
+        : weaponId === "wooden-staff"
+          ? 6
+          : 4;
+      const critical = attackRoll === 20;
+      requestCombatRoll("Damage Roll", damageDie, (firstDamage) => {
+        if (!critical) {
+          const result = performCombatAction(game, {
+            type: "attack",
+            attackRoll,
+            damageRolls: [firstDamage],
+          });
+          saveCombatResult(result);
+          return;
+        }
+        requestCombatRoll("Critical Damage Roll", damageDie, (secondDamage) => {
+          const result = performCombatAction(game, {
+            type: "attack",
+            attackRoll,
+            damageRolls: [firstDamage, secondDamage],
+          });
+          saveCombatResult(result);
+        });
+      });
+    });
+  }
+
+  function requestSkillRoll(skill: "athletics" | "stealth" | "arcana") {
+    if (!game?.combat) return;
+    requestCombatRoll(`${skill} Check`, 20, (checkRoll) => {
+      if (skill !== "arcana") {
+        runCombatAction({ type: "skill", skill, checkRoll });
+        return;
+      }
+      requestCombatRoll("Arcana Damage", 6, (damageRoll) => {
+        runCombatAction({ type: "skill", skill, checkRoll, damageRoll });
+      });
+    });
+  }
+
+  function requestFleeRoll() {
+    if (!game?.combat) return;
+    requestCombatRoll("Flee Check", 20, (checkRoll) => {
+      runCombatAction({ type: "flee", checkRoll });
+    });
+  }
 
   async function sendAction(actionText: string) {
     const text = actionText.trim();
 
-    if (!text || sending || !game) return;
+    if (!text || actionLockRef.current || !game) return;
 
+    // Mengunci langsung, tidak menunggu React render.
+    actionLockRef.current = true;
     setSending(true);
 
     try {
       // TAHAP 1: ACTION INTERPRETER
       const context = buildNarratorContext(game, text);
 
-      const response = await fetch("/api/narrator", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ context }),
-      });
-
-      const data = await response.json();
+      const interpreterRequest = await requestNarrator({ context });
+      const response = interpreterRequest.response;
+      const data = interpreterRequest.data;
 
       if (!response.ok) {
-        throw new Error(data.error || "Gagal memproses aksi.");
+        throw new Error("INTERPRETER_FAILED");
       }
 
-      // INPUT DI LUAR DUNIA GAME
       if (data.outWorld) {
         const result = data.response as NarratorResponse;
 
@@ -289,24 +446,14 @@ export default function PlayPage() {
         return;
       }
 
-      // AKSI YANG BELUM DIDUKUNG
       if (action.type === "unknown") {
         setLog([action.reason]);
-        return;
-      }
-
-      if (action.type === "interact" || action.type === "talk") {
-        setLog([
-          "Interaksi ini belum tersedia dalam sistem gameplay saat ini.",
-        ]);
         return;
       }
 
       // TAHAP 2: SIAPKAN GAME STATE
       let nextState = game;
 
-      // EXPLORE TIDAK MENGUBAH GAME STATE.
-      // AKSI TETAP DITERUSKAN KE DUNGEON MASTER.
       if (action.type !== "explore") {
         let engineAction: Action;
 
@@ -337,6 +484,22 @@ export default function PlayPage() {
             };
             break;
 
+          case "talk":
+            engineAction = {
+              type: "talk",
+              targetId: action.targetId,
+              message: action.message,
+            };
+            break;
+
+          case "interact":
+            engineAction = {
+              type: "interact",
+              objectId: action.objectId,
+              verb: action.verb,
+            };
+            break;
+
           default:
             return;
         }
@@ -348,44 +511,46 @@ export default function PlayPage() {
 
         setGame(nextState);
         localSave.save(nextState);
-
-        // Simpan pesan Engine sementara.
         setLog([engineResult.message]);
       }
 
       // TAHAP 4: DUNGEON MASTER
       const updatedContext = buildNarratorContext(nextState, text);
 
-      const narratorResponse = await fetch("/api/narrator", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          mode: "narrate",
-          context: updatedContext,
-        }),
+      const narratorRequest = await requestNarrator({
+        mode: "narrate",
+        context: updatedContext,
       });
 
-      const narratorData = await narratorResponse.json();
+      const narratorResponse = narratorRequest.response;
+      const narratorData = narratorRequest.data;
 
       if (!narratorResponse.ok) {
-        throw new Error(narratorData.error || "Gagal membuat narasi.");
+        throw new Error("NARRATOR_FAILED");
       }
 
-      const narratorResult = narratorData as NarratorResponse;
+      const narratorResult = narratorData as unknown as NarratorResponse;
 
-      // LATEST STORY
-      setLog([narratorResult.narrative]);
+      // Simpan segmen untuk ditampilkan.
+      setLog(
+        narratorResult.segments.map((segment) => {
+          if (segment.type === "dialogue") {
+            return `${segment.speaker}\n${segment.text}`;
+          }
+
+          return segment.text;
+        }),
+      );
+
       setNarratorChoices(narratorResult.choices);
     } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Terjadi kesalahan saat menghubungi Dungeon Master.";
-
-      setLog([message]);
+      console.error("Game action error:", error);
+      setNarratorChoices([]);
+      setLog([
+        "Dungeon Master sedang mengalami gangguan. Aksimu belum dapat dilanjutkan. Silakan coba lagi sebentar.",
+      ]);
     } finally {
+      actionLockRef.current = false;
       setSending(false);
     }
   }
@@ -408,6 +573,7 @@ export default function PlayPage() {
   useEffect(() => {
     if (
       !game ||
+      game.combat ||
       (game.status ?? (game.hero.hp <= 0 ? "dying" : "alive")) !== "dying"
     ) {
       setDiceRequest(null);
@@ -438,6 +604,13 @@ export default function PlayPage() {
     };
   }, [game, setGame, setDiceRequest]);
 
+  // Hook harus dipanggil pada setiap render, termasuk saat game belum dimuat.
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
   if (!game) {
     return (
       <main className="min-h-screen bg-zinc-950 p-5 text-zinc-100">
@@ -465,12 +638,19 @@ export default function PlayPage() {
     deathSaving.stableUntil !== null
       ? Math.max(0, Math.ceil((deathSaving.stableUntil - game.time) / 60))
       : 0;
-  const equipment = hero.equipment ?? {
-    weapon: null,
-    body: null,
-  };
+  const equipment = normalizeEquipment(hero.equipment);
 
   const location = getLocation(game.locationId);
+
+  function showToast(message: string) {
+    setToastMessage(message);
+
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
+    }, 2800);
+  }
 
   function addLog(text: string) {
     setLog([text]);
@@ -481,6 +661,16 @@ export default function PlayPage() {
 
     setGame(result.state);
     localSave.save(result.state);
+
+    // Pemakaian consumable dari tab Tas hanya memberi notifikasi,
+    // tidak menambahkan pesan ke riwayat Cerita.
+    if (action.type === "use-item") {
+      const eventType = result.state.events.at(-1)?.type;
+      showToast(result.message);
+      if (eventType === "use-item") return;
+      return;
+    }
+
     addLog(result.message);
   }
 
@@ -536,21 +726,6 @@ export default function PlayPage() {
                 {location.name}
               </h2>
 
-              <div className="mb-4 aspect-[16/9] w-full overflow-hidden bg-zinc-900">
-                {!imageFailed ? (
-                  <img
-                    src={`/assets/locations/${game.locationId}.png`}
-                    alt={location.name}
-                    className="h-full w-full object-cover"
-                    onError={() => setImageFailed(true)}
-                  />
-                ) : (
-                  <div className="flex h-full items-center justify-center text-sm text-zinc-600">
-                    Ilustrasi {location.name}
-                  </div>
-                )}
-              </div>
-
               <div className="space-y-4">
                 {log.length === 0 ? (
                   <p className="text-sm leading-7 text-zinc-300">
@@ -559,14 +734,55 @@ export default function PlayPage() {
                       : `Kau berada di ${location.name}.`}
                   </p>
                 ) : (
-                  log.map((line, index) => (
-                    <p
-                      key={index}
-                      className="whitespace-pre-wrap text-sm leading-7 text-zinc-300"
-                    >
-                      {line}
-                    </p>
-                  ))
+                  log.map((line, index) => {
+                    const separator = line.indexOf("\n");
+
+                    if (separator >= 0) {
+                      const speaker = line.slice(0, separator);
+                      const dialogue = line.slice(separator + 1);
+
+                      return (
+                        <div
+                          key={index}
+                          className="space-y-2 border-l-2 border-amber-700 pl-3"
+                        >
+                          <p className="text-sm font-semibold text-amber-400">
+                            {speaker}
+                          </p>
+                          <p className="whitespace-pre-wrap text-sm leading-7 text-zinc-300">
+                            {dialogue}
+                          </p>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <p
+                        key={index}
+                        className="whitespace-pre-wrap text-sm leading-7 text-zinc-300"
+                      >
+                        {line}
+                      </p>
+                    );
+                  })
+                )}
+
+                {sending && (
+                  <div
+                    className="flex items-center gap-3 py-3"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-700 border-t-amber-400" />
+                    <div>
+                      <p className="text-sm text-amber-400">
+                        Dungeon Master sedang berpikir...
+                      </p>
+                      <p className="mt-1 text-xs text-zinc-500">
+                        Petualanganmu akan segera berlanjut.
+                      </p>
+                    </div>
+                  </div>
                 )}
 
                 <p className="text-xs text-zinc-500">{clock(game.time)}</p>
@@ -579,10 +795,72 @@ export default function PlayPage() {
               </div>
             </section>
 
+            {game.combat ? (
+              <section className="space-y-4 border-b border-zinc-800 py-5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-xs uppercase tracking-wide text-red-400">Combat</p>
+                    <h3 className="font-semibold text-zinc-100">{game.combat.enemy.name}</h3>
+                    <p className="text-xs text-zinc-400">Round {game.combat.round} · AC {game.combat.enemy.armorClass}</p>
+                  </div>
+                  <p className="text-sm font-semibold text-red-300">
+                    HP {game.combat.enemy.hp}/{game.combat.enemy.maxHp}
+                  </p>
+                </div>
+                <div className="h-2 overflow-hidden rounded bg-zinc-800">
+                  <div className="h-full bg-red-600" style={{ width: `${Math.max(0, (game.combat.enemy.hp / game.combat.enemy.maxHp) * 100)}%` }} />
+                </div>
+                <p className="text-xs text-zinc-400">
+                  {game.combat.turn === "player" ? "Giliranmu." : "Giliran musuh."}
+                  {game.combat.playerDefending ? " Posisi bertahan aktif." : ""}
+                  {game.combat.enemyStunned ? " Musuh terkena stun." : ""}
+                </p>
+                {game.combat.turn === "player" && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <button type="button" onClick={requestAttackRoll} className={button}>Attack</button>
+                    <button type="button" onClick={() => runCombatAction({ type: "defend" })} className={button}>Defend</button>
+                    <button type="button" onClick={() => requestSkillRoll(game.hero.heroClass === "fighter" ? "athletics" : game.hero.heroClass === "rogue" ? "stealth" : "arcana")} className={button}>
+                      Skill ({game.hero.heroClass === "fighter" ? "Athletics" : game.hero.heroClass === "rogue" ? "Stealth" : "Arcana"})
+                    </button>
+                    <button type="button" onClick={requestFleeRoll} className={button}>Flee</button>
+                  </div>
+                )}
+                {game.combat.turn === "player" && game.inventory.some((entry) => {
+                  const definition = getItemDefinition(entry.id);
+                  return entry.qty > 0 && definition?.use?.kind === "restore_hp" && game.hero.hp < game.hero.maxHp;
+                }) && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold text-zinc-400">Item pemulihan</p>
+                    {game.inventory.filter((entry) => {
+                      const definition = getItemDefinition(entry.id);
+                      return entry.qty > 0 && definition?.use?.kind === "restore_hp" && game.hero.hp < game.hero.maxHp;
+                    }).map((entry) => (
+                      <button key={entry.id} type="button" onClick={() => runCombatAction({ type: "item", itemId: entry.id })} className={`${button} w-full`}>
+                        Gunakan {getItemDefinition(entry.id)?.name ?? entry.id} ×{entry.qty}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <p className="text-xs text-amber-400">Gunakan tombol dadu di kanan bawah untuk lemparan yang diminta.</p>
+              </section>
+            ) : characterStatus === "alive" ? (
+              <section className="space-y-3 border-b border-zinc-800 py-5">
+                <h3 className="text-sm font-semibold text-zinc-300">Encounter</h3>
+                <p className="text-xs text-zinc-500">Pilih musuh untuk memulai encounter uji coba.</p>
+                <div className="grid grid-cols-1 gap-2">
+                  {listEnemies().map((enemy) => (
+                    <button key={enemy.id} type="button" onClick={() => beginEncounter(enemy.id)} className={button}>
+                      {enemy.name} · HP {enemy.hp} · AC {enemy.armorClass}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
             <section className="space-y-3 py-5">
               <h3 className="text-sm font-semibold text-zinc-300">Aksi</h3>
 
-              {narratorChoices.length > 0 && (
+              {!game.combat && narratorChoices.length > 0 && (
                 <div className="grid grid-cols-1 gap-2">
                   {narratorChoices.map((choice) => (
                     <button
@@ -672,6 +950,8 @@ export default function PlayPage() {
                     Buat karakter baru
                   </Link>
                 </div>
+              ) : game.combat ? (
+                <p className="text-sm text-zinc-500">Aksi bebas dinonaktifkan selama pertarungan. Selesaikan combat atau melarikan diri.</p>
               ) : (
                 <form onSubmit={send} className="flex gap-2 pt-2">
                   <input
@@ -679,7 +959,7 @@ export default function PlayPage() {
                     onChange={(e) => setInput(e.target.value)}
                     maxLength={300}
                     disabled={sending}
-                    placeholder="Ketik aksi atau ucapan..."
+                    placeholder="Ketik aksi mis: Leo mencari kedai"
                     className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-transparent px-3 py-3 text-sm outline-none placeholder:text-zinc-600 focus:border-amber-500"
                   />
 
@@ -736,20 +1016,27 @@ export default function PlayPage() {
                   </h3>
 
                   {category.id === "currency" ? (
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm text-zinc-200">Gold</p>
-                        <p className="text-xs text-zinc-500">Mata uang</p>
+                    <div className="flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
+                      <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border border-zinc-700 bg-zinc-950">
+                        <img
+                          src="/assets/items/gold-coin-pouch.png"
+                          alt="Gold"
+                          className="h-full w-full object-contain"
+                          loading="lazy"
+                        />
                       </div>
-
-                      <p className="text-sm font-semibold text-amber-400">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium text-zinc-100">Gold</p>
+                        <p className="mt-1 text-xs text-zinc-500">Mata uang</p>
+                      </div>
+                      <p className="shrink-0 text-sm font-semibold text-amber-400">
                         {game.gold} gp
                       </p>
                     </div>
                   ) : items.length === 0 ? (
                     <p className="text-xs text-zinc-600">Belum ada barang.</p>
                   ) : (
-                    <div className="space-y-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       {items.map((item, index) => {
                         const definition = getItemDefinition(item.id);
 
@@ -758,46 +1045,65 @@ export default function PlayPage() {
                         return (
                           <div
                             key={`${item.id}-${index}`}
-                            className="flex items-start justify-between gap-3"
+                            className="flex min-w-0 items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900/60 p-3"
                           >
-                            <div className="min-w-0">
-                              <p className="text-sm text-zinc-200">
+                            <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-md border border-zinc-700 bg-zinc-950">
+                              {definition.image ? (
+                                <img
+                                  src={definition.image}
+                                  alt={definition.name}
+                                  className="h-full w-full object-contain p-1"
+                                  loading="lazy"
+                                />
+                              ) : (
+                                <div className="flex h-full w-full items-center justify-center text-xs text-zinc-600">
+                                  No image
+                                </div>
+                              )}
+                              {item.qty > 1 && (
+                                <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-200">
+                                  x{item.qty}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-medium text-zinc-100">
                                 {definition.name}
                               </p>
-
                               <p className="mt-1 text-xs leading-relaxed text-zinc-500">
                                 {definition.description}
                               </p>
 
-                              {definition.category === "consumable" && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    act({
-                                      type: "use-item",
-                                      itemId: item.id,
-                                    })
-                                  }
-                                  className="mt-2 rounded border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:border-amber-500 hover:text-amber-400"
-                                >
-                                  Gunakan
-                                </button>
-                              )}
+                              <div className="mt-2 flex flex-wrap gap-2">
+                                {definition.category === "consumable" && (
+                                  <button
+                                    type="button"
+                                    disabled={sending}
+                                    onClick={() =>
+                                      act({
+                                        type: "use-item",
+                                        itemId: item.id,
+                                      })
+                                    }
+                                    className="rounded border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:border-amber-500 hover:text-amber-400 disabled:opacity-40"
+                                  >
+                                    Gunakan
+                                  </button>
+                                )}
 
-                              {definition.slot && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleEquip(item.id)}
-                                  className="mt-2 rounded border border-amber-700 px-3 py-1.5 text-xs text-amber-400 hover:bg-amber-500/10"
-                                >
-                                  Equip
-                                </button>
-                              )}
+                                {definition.slot && (
+                                  <button
+                                    type="button"
+                                    disabled={sending}
+                                    onClick={() => handleEquip(item.id)}
+                                    className="rounded border border-amber-700 px-3 py-1.5 text-xs text-amber-400 hover:bg-amber-500/10 disabled:opacity-40"
+                                  >
+                                    Equip
+                                  </button>
+                                )}
+                              </div>
                             </div>
-
-                            <span className="shrink-0 text-sm text-zinc-400">
-                              x{item.qty}
-                            </span>
                           </div>
                         );
                       })}
@@ -816,106 +1122,143 @@ export default function PlayPage() {
 
         {/* TAB HERO */}
         {activeTab === "hero" && (
-          <section className="space-y-5 py-5">
-            <div>
-              <h2 className="font-semibold text-amber-400">Karakter</h2>
+          <section className="space-y-5 py-4">
+            <div className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900">
+              <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
+                <div>
+                  <p className="text-xs uppercase tracking-[0.18em] text-amber-500">Character</p>
+                  <h2 className="mt-1 text-lg font-semibold text-zinc-100">{hero.name}</h2>
+                  <p className="text-xs text-zinc-400">
+                    Level {hero.level} · {RACES[hero.race].label} · {CLASSES[hero.heroClass].label}
+                  </p>
+                </div>
+                <div className="rounded-md border border-amber-800/70 px-3 py-2 text-center">
+                  <p className="text-[10px] uppercase tracking-wider text-zinc-500">Gold</p>
+                  <p className="text-sm font-semibold text-amber-400">{game.gold} gp</p>
+                </div>
+              </div>
 
-              <p className="mt-1 text-sm text-zinc-400">{hero.name}</p>
+              <div className="grid grid-cols-[1fr_1.1fr_1fr] items-center gap-2 px-3 py-4">
+                <div className="space-y-2">
+                  {equipmentSlots.slice(0, 5).map(({id,label}) => {
+                    const itemId = equipment[id];
+                    const item = itemId ? getItemDefinition(itemId) : undefined;
+                    return (
+                      <div key={id} className="min-w-0 rounded-lg border border-zinc-700 bg-zinc-950 p-2 text-center">
+                        <p className="truncate text-[10px] text-zinc-500">{label}</p>
+                        <div className="mx-auto mt-1 flex h-11 w-11 items-center justify-center overflow-hidden rounded border border-zinc-800 bg-zinc-900">
+                          {item?.image ? (
+                            <img src={item.image} alt={item.name} className="h-full w-full object-contain" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+                          ) : <span className="text-xs text-zinc-600">—</span>}
+                        </div>
+                        <p className="mt-1 truncate text-[10px] text-zinc-300">{item?.name ?? "Kosong"}</p>
+                        {itemId && <button type="button" disabled={sending} onClick={() => handleUnequip(id)} className="mt-1 text-[10px] text-amber-500 disabled:opacity-40">Unequip</button>}
+                      </div>
+                    );
+                  })}
+                </div>
 
-              <p className="text-xs text-zinc-500">
-                {RACES[hero.race].label} · {CLASSES[hero.heroClass].label}
-              </p>
+                <div className="flex flex-col items-center justify-center">
+                  <div className="flex h-48 w-full items-center justify-center overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950">
+                    <img
+                      src={`/assets/characters/${hero.race}.png`}
+                      alt={`${RACES[hero.race].label} ${CLASSES[hero.heroClass].label}`}
+                      className="h-full w-full object-contain"
+                    />
+                  </div>
+                  <div className="mt-2 flex items-center gap-2">
+                    <img src={`/assets/characters/${hero.heroClass}.png`} alt={CLASSES[hero.heroClass].label} className="h-8 w-8 rounded border border-zinc-700 object-contain" />
+                    <span className="text-[10px] text-zinc-400">{CLASSES[hero.heroClass].label}</span>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  {equipmentSlots.slice(5).map(({id,label}) => {
+                    const itemId = equipment[id];
+                    const item = itemId ? getItemDefinition(itemId) : undefined;
+                    return (
+                      <div key={id} className="min-w-0 rounded-lg border border-zinc-700 bg-zinc-950 p-2 text-center">
+                        <p className="truncate text-[10px] text-zinc-500">{label}</p>
+                        <div className="mx-auto mt-1 flex h-11 w-11 items-center justify-center overflow-hidden rounded border border-zinc-800 bg-zinc-900">
+                          {item?.image ? (
+                            <img src={item.image} alt={item.name} className="h-full w-full object-contain" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+                          ) : <span className="text-xs text-zinc-600">—</span>}
+                        </div>
+                        <p className="mt-1 truncate text-[10px] text-zinc-300">{item?.name ?? "Kosong"}</p>
+                        {itemId && <button type="button" disabled={sending} onClick={() => handleUnequip(id)} className="mt-1 text-[10px] text-amber-500 disabled:opacity-40">Unequip</button>}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="border-t border-zinc-800 px-4 py-3">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Health</span>
+                  <span className="text-sm font-semibold tabular-nums text-red-400">{hero.hp} / {hero.maxHp} HP</span>
+                </div>
+                <div className="h-2.5 overflow-hidden rounded-full bg-zinc-800" role="progressbar" aria-label="Health Points" aria-valuemin={0} aria-valuemax={hero.maxHp} aria-valuenow={Math.max(0, Math.min(hero.maxHp, hero.hp))}>
+                  <div className="h-full rounded-full bg-red-600 transition-all duration-300" style={{ width: `${hero.maxHp > 0 ? Math.max(0, Math.min(100, (hero.hp / hero.maxHp) * 100)) : 0}%` }} />
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-300">Inventory</h3>
+                <span className="text-xs text-zinc-500">{game.inventory.reduce((sum, item) => sum + item.qty, 0)} items</span>
+              </div>
+              {game.inventory.length === 0 ? (
+                <p className="rounded-lg border border-zinc-800 p-4 text-sm text-zinc-500">Inventory kosong.</p>
+              ) : (
+                <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
+                  {game.inventory.map((item, index) => {
+                    const definition = getItemDefinition(item.id);
+                    if (!definition) return null;
+                    const canEquip = Boolean(definition.slot);
+                    return (
+                      <div key={`${item.id}-${index}`} className="min-w-0 rounded-lg border border-zinc-800 bg-zinc-900 p-2">
+                        <div className="relative flex aspect-square items-center justify-center overflow-hidden rounded-md border border-zinc-700 bg-zinc-950">
+                          <span className="absolute text-lg font-semibold text-zinc-700">{definition.name.slice(0, 2).toUpperCase()}</span>
+                          {definition.image && <img src={definition.image} alt={definition.name} className="relative z-10 h-full w-full object-contain" onError={(e) => { e.currentTarget.style.display = "none"; }} />}
+                          {item.qty > 1 && <span className="absolute bottom-1 right-1 z-20 rounded bg-black/80 px-1.5 py-0.5 text-[10px] text-white">×{item.qty}</span>}
+                        </div>
+                        <p className="mt-2 line-clamp-2 min-h-8 text-[11px] leading-4 text-zinc-200">{definition.name}</p>
+                        {canEquip && <button type="button" disabled={sending || characterStatus !== "alive"} onClick={() => handleEquip(item.id)} className="mt-2 w-full rounded border border-amber-800 px-1 py-1.5 text-[10px] text-amber-400 disabled:opacity-40">Equip</button>}
+                        {!canEquip && <p className="mt-2 text-center text-[10px] text-zinc-600">×{item.qty}</p>}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div>
+              <div className="rounded-lg border border-zinc-800 p-3">
                 <p className="text-xs text-zinc-500">Kenyang</p>
-                <p className="text-lg font-semibold">
-                  {100 - survival.hunger}/100
-                </p>
+                <p className="text-lg font-semibold">{100 - survival.hunger}/100</p>
               </div>
-
-              <div>
+              <div className="rounded-lg border border-zinc-800 p-3">
                 <p className="text-xs text-zinc-500">Hidrasi</p>
-                <p className="text-lg font-semibold">
-                  {100 - survival.thirst}/100
-                </p>
+                <p className="text-lg font-semibold">{100 - survival.thirst}/100</p>
               </div>
             </div>
 
             <div className="border-t border-zinc-800 pt-4">
-              <h3 className="mb-3 text-sm font-semibold">Equipment</h3>
-
-              <div className="space-y-3">
-                {(
-                  [
-                    { slot: "weapon", label: "Weapon" },
-                    { slot: "body", label: "Body" },
-                  ] as const
-                ).map(({ slot, label }) => {
-                  const itemId = equipment[slot];
-
-                  const definition = itemId
-                    ? getItemDefinition(itemId)
-                    : undefined;
-
-                  return (
-                    <div
-                      key={slot}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800 p-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-xs text-zinc-500">{label}</p>
-
-                        <p className="mt-1 text-sm text-zinc-200">
-                          {definition?.name ?? "Kosong"}
-                        </p>
-                      </div>
-
-                      {itemId && (
-                        <button
-                          type="button"
-                          onClick={() => handleUnequip(slot)}
-                          className="shrink-0 rounded border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:border-amber-500 hover:text-amber-400"
-                        >
-                          Unequip
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="border-t border-zinc-800 pt-4">
-              <h3 className="mb-4 text-sm font-semibold">Atribut</h3>
-
-              <div className="space-y-4">
+              <h3 className="mb-3 text-sm font-semibold uppercase tracking-wider text-zinc-300">Attributes</h3>
+              <div className="grid grid-cols-2 gap-x-5 gap-y-3">
                 {stats.map((stat) => {
                   const value = hero.stats[stat.key];
                   const mod = modifier(value);
-
                   return (
-                    <div
-                      key={stat.key}
-                      className="flex items-center justify-between border-b border-zinc-800 pb-3"
-                    >
+                    <div key={stat.key} className="flex items-center justify-between border-b border-zinc-800 pb-2">
                       <div>
                         <p className="text-sm text-zinc-200">{stat.label}</p>
-
-                        <p className="text-xs text-zinc-500">
-                          {stat.key.toUpperCase()}
-                        </p>
+                        <p className="text-[10px] text-zinc-500">{stat.key.toUpperCase()}</p>
                       </div>
-
-                      <div className="flex items-center gap-5">
-                        <span className="text-lg font-semibold tabular-nums">
-                          {value}
-                        </span>
-
-                        <span className="w-8 text-right text-sm text-amber-400">
-                          {mod >= 0 ? `+${mod}` : mod}
-                        </span>
+                      <div className="flex items-center gap-3">
+                        <span className="text-lg font-semibold tabular-nums">{value}</span>
+                        <span className="w-7 text-right text-sm text-amber-400">{mod >= 0 ? `+${mod}` : mod}</span>
                       </div>
                     </div>
                   );
@@ -925,14 +1268,23 @@ export default function PlayPage() {
 
             <div className="border-t border-zinc-800 pt-4">
               <h3 className="mb-2 text-sm font-semibold">Ras dan Class</h3>
-
               <p className="text-sm text-zinc-400">{RACES[hero.race].info}</p>
-
-              <p className="mt-1 text-sm text-zinc-400">
-                {CLASSES[hero.heroClass].info}
-              </p>
+              <p className="mt-1 text-sm text-zinc-400">{CLASSES[hero.heroClass].info}</p>
             </div>
           </section>
+        )}
+
+        {toastMessage && (
+          <div
+            className="fixed bottom-[calc(76px+env(safe-area-inset-bottom))] left-1/2 z-[60] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2"
+            role="status"
+            aria-live="polite"
+          >
+            <div className="flex items-start gap-2 rounded-xl border border-zinc-700 bg-zinc-900/95 px-4 py-3 shadow-xl backdrop-blur-sm">
+              <span className="mt-0.5 text-sm text-emerald-400">✓</span>
+              <p className="text-sm leading-5 text-zinc-100">{toastMessage}</p>
+            </div>
+          </div>
         )}
 
         {/* NAVIGASI BAWAH */}

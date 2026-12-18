@@ -37,6 +37,19 @@ export default function DiceButton() {
 
     if (!initPromiseRef.current) {
       initPromiseRef.current = (async () => {
+        // Pastikan elemen target sudah benar-benar terpasang sebelum DiceBox
+        // mencari selector container. Ini juga menghindari race saat dev StrictMode.
+        let stage: HTMLElement | null = null;
+        for (let attempt = 0; attempt < 120; attempt += 1) {
+          stage = document.querySelector<HTMLElement>("#dice-box-stage");
+          if (stage) break;
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        }
+
+        if (!stage) {
+          throw new Error("Elemen #dice-box-stage belum tersedia di DOM.");
+        }
+
         const { default: DiceBox } = await import("@3d-dice/dice-box");
 
         const box = new DiceBox({

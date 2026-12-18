@@ -5,6 +5,7 @@ import type {
   HeroClass,
   Item,
   ItemDefinition,
+  Equipment,
   EquipmentSlot,
   ItemEffect,
 } from "./types";
@@ -15,6 +16,30 @@ import { appendGameEvent } from "./event-log";
 export const ITEMS: Record<string, ItemDefinition> = Object.fromEntries(
   itemsData.map((item) => [item.id, item]),
 ) as Record<string, ItemDefinition>;
+
+
+
+export function normalizeEquipment(
+  equipment?: Partial<Equipment> | null,
+): Equipment {
+  const legacy = equipment as (Partial<Equipment> & {
+    weapon?: string | null;
+  }) | undefined;
+
+  return {
+    head: legacy?.head ?? null,
+    neck: legacy?.neck ?? null,
+    body: legacy?.body ?? null,
+    mainHand: legacy?.mainHand ?? legacy?.weapon ?? null,
+    offHand: equipment?.offHand ?? null,
+    hands: equipment?.hands ?? null,
+    waist: equipment?.waist ?? null,
+    legs: equipment?.legs ?? null,
+    feet: equipment?.feet ?? null,
+    ring1: equipment?.ring1 ?? null,
+    ring2: equipment?.ring2 ?? null,
+  };
+}
 
 // Memeriksa apakah karakter masih boleh mengelola inventory.
 function canManageInventory(state: GameState): boolean {
@@ -114,13 +139,16 @@ export function equipItem(state: GameState, itemId: string): GameState {
   if (!canManageInventory(state)) return state;
 
   const definition = getItemDefinition(itemId);
-  const slot = definition?.slot;
+  let slot = definition?.slot;
 
-  if (!slot || !hasItem(state.inventory, itemId)) {
+  if (!definition || !slot || !hasItem(state.inventory, itemId)) {
     return state;
   }
 
   const currentEquipment = state.hero.equipment;
+  if (slot === "ring") {
+    slot = currentEquipment.ring1 ? "ring2" : "ring1";
+  }
   const currentlyEquipped = currentEquipment[slot];
 
   if (currentlyEquipped === itemId) {
@@ -143,7 +171,7 @@ export function equipItem(state: GameState, itemId: string): GameState {
     hero: {
       ...state.hero,
       equipment: {
-        ...currentEquipment,
+        ...normalizeEquipment(currentEquipment),
         [slot]: itemId,
       },
     },
@@ -159,7 +187,7 @@ export function equipItem(state: GameState, itemId: string): GameState {
 export function unequipItem(state: GameState, slot: EquipmentSlot): GameState {
   if (!canManageInventory(state)) return state;
 
-  const currentEquipment = state.hero.equipment;
+  const currentEquipment = normalizeEquipment(state.hero.equipment);
   const itemId = currentEquipment[slot];
 
   if (!itemId) {

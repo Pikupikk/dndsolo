@@ -1,0 +1,24 @@
+COMBAT ENGINE - IMPLEMENTASI FONDASI
+
+File baru:
+- engine/combat.ts: startCombat(), performCombatAction(), listEnemies()
+- content/enemies.json: tiga template musuh awal
+
+Aturan:
+- Start combat: startCombat(game, enemyId)
+- Aksi pemain: performCombatAction(game, action)
+- Setelah aksi pemain, giliran musuh dijalankan otomatis.
+- Attack membutuhkan attackRoll D20 dan damageRolls sesuai senjata.
+- Critical natural 20 menggandakan lemparan damage.
+- Natural 1 mengurangi durability senjata 2; serangan biasa mengurangi 1.
+- Defend menambah AC +2 sampai serangan musuh berikutnya.
+- Skill class: Fighter Athletics (melewatkan giliran musuh jika berhasil),
+  Rogue Stealth (uji kabur berbasis DEX, belum memiliki stealth bonus khusus),
+  Mage Arcana (serangan sihir D6 jika berhasil).
+- Item restore_hp dapat digunakan di combat.
+- Kemenangan memberi XP, gold, dan loot berdasarkan peluang.
+- HP 0 memicu status dying dan Death Saving Throw yang sudah ada.
+
+Catatan desain:
+Stat musuh dan reward di enemies.json adalah angka awal untuk playtest,
+bukan angka final GDD. Encounter trigger dan UI combat belum disambungkan.

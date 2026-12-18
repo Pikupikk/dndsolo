@@ -1,4 +1,6 @@
 import type { GameState } from "@/engine/types";
+import { OBJECTS } from "@/engine/world-content";
+import { normalizeEquipment } from "@/engine/inventory";
 import type { Storage } from "./storage";
 
 const KEY = "dndsolo-save";
@@ -26,10 +28,7 @@ export const localSave: Storage = {
         hero: {
           ...parsed.hero,
           hp,
-          equipment: parsed.hero.equipment ?? {
-            weapon: null,
-            body: null,
-          },
+          equipment: normalizeEquipment(parsed.hero.equipment),
         },
         status,
         deathSaving: parsed.deathSaving ?? {
@@ -43,9 +42,30 @@ export const localSave: Storage = {
         },
         inventory: Array.isArray(parsed.inventory) ? parsed.inventory : [],
         events: Array.isArray(parsed.events) ? parsed.events : [],
-        worldObjects: Array.isArray(parsed.worldObjects)
-          ? parsed.worldObjects
-          : [],
+        combat: parsed.combat ?? null,
+        itemDurability:
+          parsed.itemDurability && typeof parsed.itemDurability === "object"
+            ? parsed.itemDurability
+            : {},
+        worldObjects: (() => {
+          const savedObjects = Array.isArray(parsed.worldObjects)
+            ? parsed.worldObjects
+            : [];
+          const savedById = new Map(
+            savedObjects.map((object) => [object.id, object]),
+          );
+
+          return OBJECTS.filter(
+            (object) => object.discovery !== "requires_discovery",
+          ).map(
+            (definition) =>
+              savedById.get(definition.id) ?? {
+                id: definition.id,
+                locationId: definition.locationId,
+                status: definition.initialStatus,
+              },
+          );
+        })(),
       } as GameState;
     } catch {
       return null;

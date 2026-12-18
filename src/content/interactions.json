@@ -1,0 +1,74 @@
+[
+  {
+    "id": "int-storehouse-lock",
+    "objectId": "object-village-storehouse",
+    "locationId": "desa-hilir",
+    "name": "Membuka gembok gudang",
+    "skill": "lockpicking",
+    "dc": 12,
+    "requiredStatus": "locked",
+    "successStatus": "unlocked",
+    "successMessage": "Gembok terbuka dengan bunyi klik.",
+    "failureMessage": "Alatmu tergelincir; gembok tetap terkunci."
+  },
+  {
+    "id": "int-mine-door-athletics",
+    "objectId": "object-mine-sealed-door",
+    "locationId": "tambang-tua",
+    "name": "Mendorong pintu lorong",
+    "skill": "athletics",
+    "dc": 15,
+    "requiredStatus": "locked",
+    "successStatus": "opened",
+    "successMessage": "Papan penahan bergeser dan lorong terbuka.",
+    "failureMessage": "Pintu berderit, tetapi penahannya belum bergerak."
+  },
+  {
+    "id": "int-forest-hollow-search",
+    "objectId": "object-forest-hollow-tree",
+    "locationId": "hutan-rimbun",
+    "name": "Memeriksa rongga pohon",
+    "skill": "stealth",
+    "dc": 10,
+    "requiredStatus": "closed",
+    "successStatus": "opened",
+    "successMessage": "Kau menemukan benda kecil terselip di dalam rongga.",
+    "failureMessage": "Kau tidak menemukan apa pun selain sarang serangga."
+  },
+  {
+    "id": "int-ruins-door-arcana",
+    "objectId": "object-ruins-stone-door",
+    "locationId": "reruntuhan",
+    "name": "Membaca simbol pintu batu",
+    "skill": "arcana",
+    "dc": 15,
+    "requiredStatus": "locked",
+    "successStatus": "unlocked",
+    "successMessage": "Simbol menyala redup dan mekanisme pintu terbuka.",
+    "failureMessage": "Simbol tetap mati; maknanya belum kau pahami."
+  },
+  {
+    "id": "int-swamp-crate-lock",
+    "objectId": "object-swamp-sunken-crate",
+    "locationId": "rawa-kabut",
+    "name": "Membuka peti terendam",
+    "skill": "lockpicking",
+    "dc": 13,
+    "requiredStatus": "locked",
+    "successStatus": "opened",
+    "successMessage": "Pengait peti terlepas dan tutupnya terbuka.",
+    "failureMessage": "Pengait berkarat tidak bergerak."
+  },
+  {
+    "id": "int-shrine-arcana",
+    "objectId": "object-mountain-shrine",
+    "locationId": "gunung-kelam",
+    "name": "Mempelajari altar batu",
+    "skill": "arcana",
+    "dc": 14,
+    "requiredStatus": "inactive",
+    "successStatus": "active",
+    "successMessage": "Kau memahami pola simbol dan altar memancarkan cahaya singkat.",
+    "failureMessage": "Simbolnya terlalu aus untuk dipahami saat ini."
+  }
+]

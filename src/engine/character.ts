@@ -1,6 +1,7 @@
 import { modifier, rollStat, type Rng } from "./dice";
 import { createStarterInventory } from "./inventory";
 import type { GameState, HeroClass, Race, Stat } from "./types";
+import { OBJECTS } from "./world-content";
 
 export const MAX_REROLL = 3;
 export const STATS: Stat[] = ["str", "dex", "con", "int", "wis", "cha"];
@@ -93,8 +94,17 @@ export function createGame(input: {
       hp,
       maxHp: hp,
       equipment: {
-        weapon: starterWeapon?.id ?? null,
+        head: null,
+        neck: null,
         body: "traveler-clothes",
+        mainHand: starterWeapon?.id ?? null,
+        offHand: null,
+        hands: null,
+        waist: null,
+        legs: null,
+        feet: null,
+        ring1: null,
+        ring2: null,
       },
     },
     survival: {
@@ -115,6 +125,14 @@ export function createGame(input: {
       (item) => item.id !== starterWeapon?.id && item.id !== "traveler-clothes",
     ),
     events: [],
-    worldObjects: [],
+    combat: null,
+    itemDurability: {},
+    worldObjects: OBJECTS.filter(
+      (object) => object.discovery !== "requires_discovery",
+    ).map((object) => ({
+      id: object.id,
+      locationId: object.locationId,
+      status: object.initialStatus,
+    })),
   };
 }

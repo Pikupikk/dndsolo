@@ -9,11 +9,31 @@ export type ItemCategory =
   | "currency"
   | "special";
 
-export type EquipmentSlot = "weapon" | "body";
+export type EquipmentSlot =
+  | "head"
+  | "neck"
+  | "body"
+  | "mainHand"
+  | "offHand"
+  | "hands"
+  | "waist"
+  | "legs"
+  | "feet"
+  | "ring1"
+  | "ring2";
 
 export interface Equipment {
-  weapon: string | null;
+  head: string | null;
+  neck: string | null;
   body: string | null;
+  mainHand: string | null;
+  offHand: string | null;
+  hands: string | null;
+  waist: string | null;
+  legs: string | null;
+  feet: string | null;
+  ring1: string | null;
+  ring2: string | null;
 }
 
 export interface Hero {
@@ -40,7 +60,8 @@ export interface ItemDefinition {
   description: string;
   category: ItemCategory;
   stackable: boolean;
-  slot?: EquipmentSlot;
+  slot?: EquipmentSlot | "ring";
+  image?: string;
 }
 
 export type WorldObjectStatus =
@@ -76,11 +97,15 @@ export type GameEventType =
   | "action-rejected"
   | "dice-check"
   | "interaction"
+  | "talk"
   | "death-save"
   | "death"
   | "stabilize"
   | "recover"
-  | "wait";
+  | "wait"
+  | "combat-start"
+  | "combat-action"
+  | "combat-end";
 
 export type DiceCheckOutcome =
   | "success"
@@ -106,6 +131,30 @@ export interface GameEvent {
   details?: DiceCheckDetails;
 }
 
+export interface CombatEnemyState {
+  id: string;
+  name: string;
+  hp: number;
+  maxHp: number;
+  armorClass: number;
+  attackBonus: number;
+  damageDie: 4 | 6 | 8 | 10 | 12;
+  damageBonus: number;
+  xp: number;
+  goldMin: number;
+  goldMax: number;
+  loot: { itemId: string; chance: number; quantity: number }[];
+}
+
+export interface CombatState {
+  enemy: CombatEnemyState;
+  round: number;
+  turn: "player" | "enemy";
+  playerDefending: boolean;
+  enemyStunned: boolean;
+  status: "active";
+}
+
 export interface GameState {
   hero: Hero;
   survival: { hunger: number; thirst: number };
@@ -115,6 +164,9 @@ export interface GameState {
   inventory: Item[];
   events: GameEvent[];
   worldObjects: WorldObject[];
+  // Save-compatible: combat and durability are optional for older saves.
+  combat?: CombatState | null;
+  itemDurability?: Record<string, number>;
 
   // Optional agar save karakter lama tetap bisa dibaca.
   status?: CharacterStatus;
@@ -132,6 +184,8 @@ export interface ItemDefinition {
   description: string;
   category: ItemCategory;
   stackable: boolean;
-  slot?: EquipmentSlot;
+  slot?: EquipmentSlot | "ring";
+  image?: string;
   effect?: ItemEffect;
+  use?: { kind: "restore_hp"; amount: number };
 }

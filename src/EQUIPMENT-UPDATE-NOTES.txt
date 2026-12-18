@@ -1,0 +1,12 @@
+DnD Solo - Equipment UI update
+
+Changes:
+- Equipment now supports 11 slots: head, neck, body, mainHand, offHand, hands, waist, legs, feet, ring1, ring2.
+- Old local saves using equipment.weapon are migrated to equipment.mainHand by localSave.
+- Existing body and weapon starter equipment are preserved.
+- Copper Ring is now equippable and uses the first available ring slot.
+- items.json now contains an image path for every item: /assets/items/<item-id>.png.
+- Hero tab now displays character race artwork, class artwork, all equipment slots, inventory item tiles, HP, survival and attributes.
+
+Important asset note:
+The public.zip supplied with this project contains character, location, map and dice artwork, but no item artwork. The UI therefore uses a text fallback until image files are added under public/assets/items/ using the paths recorded in items.json.

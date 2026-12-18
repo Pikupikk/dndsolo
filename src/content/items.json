@@ -5,52 +5,617 @@
     "description": "Pedang sederhana untuk pertarungan jarak dekat.",
     "category": "equipment",
     "stackable": false,
-    "slot": "weapon"
+    "slot": "mainHand",
+    "rarity": "common",
+    "value": 20,
+    "weight": 3,
+    "tags": [
+      "weapon",
+      "melee"
+    ],
+    "image": "/assets/items/iron-sword.png"
   },
   {
     "id": "dagger",
     "name": "Belati",
-    "description": "Senjata ringan yang mudah dibawa.",
+    "description": "Senjata ringan yang mudah disembunyikan.",
     "category": "equipment",
     "stackable": false,
-    "slot": "weapon"
+    "slot": "mainHand",
+    "rarity": "common",
+    "value": 5,
+    "weight": 1,
+    "tags": [
+      "weapon",
+      "light"
+    ],
+    "image": "/assets/items/dagger.png"
   },
   {
     "id": "wooden-staff",
     "name": "Tongkat Kayu",
-    "description": "Tongkat sederhana milik seorang penyihir.",
+    "description": "Tongkat kokoh yang biasa digunakan pengelana dan penyihir.",
     "category": "equipment",
     "stackable": false,
-    "slot": "weapon"
+    "slot": "mainHand",
+    "rarity": "common",
+    "value": 5,
+    "weight": 2,
+    "tags": [
+      "weapon",
+      "arcane"
+    ],
+    "image": "/assets/items/wooden-staff.png"
   },
   {
     "id": "traveler-clothes",
     "name": "Pakaian Petualang",
-    "description": "Pakaian sederhana untuk perjalanan.",
+    "description": "Pakaian sederhana yang nyaman untuk perjalanan jauh.",
     "category": "equipment",
     "stackable": false,
-    "slot": "body"
+    "slot": "body",
+    "rarity": "common",
+    "value": 2,
+    "weight": 2,
+    "tags": [
+      "clothing"
+    ],
+    "image": "/assets/items/traveler-clothes.png"
+  },
+  {
+    "id": "rusty-knife",
+    "name": "Pisau Berkarat",
+    "description": "Pisau tua dengan bilah berkarat. Nilainya hampir tidak ada.",
+    "category": "equipment",
+    "stackable": false,
+    "slot": "mainHand",
+    "rarity": "junk",
+    "value": 1,
+    "weight": 1,
+    "tags": [
+      "junk",
+      "weapon"
+    ],
+    "image": "/assets/items/rusty-knife.png"
+  },
+  {
+    "id": "broken-buckle",
+    "name": "Gesper Patah",
+    "description": "Gesper kuningan yang sudah patah dan sulit diperbaiki.",
+    "category": "material",
+    "stackable": true,
+    "rarity": "junk",
+    "value": 0,
+    "weight": 0.2,
+    "tags": [
+      "junk",
+      "scrap"
+    ],
+    "image": "/assets/items/broken-buckle.png"
+  },
+  {
+    "id": "cracked-mug",
+    "name": "Cangkir Retak",
+    "description": "Cangkir tanah liat retak. Masih bisa menampung sedikit air, tetapi mudah bocor.",
+    "category": "special",
+    "stackable": true,
+    "rarity": "junk",
+    "value": 0,
+    "weight": 0.5,
+    "tags": [
+      "junk",
+      "household"
+    ],
+    "image": "/assets/items/cracked-mug.png"
+  },
+  {
+    "id": "old-button",
+    "name": "Kancing Tua",
+    "description": "Kancing kayu biasa yang terlepas dari pakaian seseorang.",
+    "category": "special",
+    "stackable": true,
+    "rarity": "junk",
+    "value": 0,
+    "weight": 0.1,
+    "tags": [
+      "junk",
+      "trinket"
+    ],
+    "image": "/assets/items/old-button.png"
+  },
+  {
+    "id": "torn-cloth",
+    "name": "Kain Sobek",
+    "description": "Potongan kain kasar yang mungkin berguna sebagai tambalan.",
+    "category": "material",
+    "stackable": true,
+    "rarity": "common",
+    "value": 1,
+    "weight": 0.2,
+    "tags": [
+      "material",
+      "cloth"
+    ],
+    "image": "/assets/items/torn-cloth.png"
+  },
+  {
+    "id": "scrap-iron",
+    "name": "Besi Bekas",
+    "description": "Potongan besi yang dapat dijual atau kelak dipakai untuk kerajinan.",
+    "category": "material",
+    "stackable": true,
+    "rarity": "common",
+    "value": 1,
+    "weight": 0.5,
+    "tags": [
+      "material",
+      "metal"
+    ],
+    "image": "/assets/items/scrap-iron.png"
+  },
+  {
+    "id": "hemp-rope",
+    "name": "Tali Rami",
+    "description": "Tali rami sepanjang beberapa meter, berguna untuk memanjat atau mengikat.",
+    "category": "material",
+    "stackable": true,
+    "rarity": "common",
+    "value": 2,
+    "weight": 2,
+    "tags": [
+      "utility",
+      "rope"
+    ],
+    "image": "/assets/items/hemp-rope.png"
+  },
+  {
+    "id": "torch",
+    "name": "Obor",
+    "description": "Obor sederhana untuk menerangi tempat gelap.",
+    "category": "consumable",
+    "stackable": true,
+    "rarity": "common",
+    "value": 1,
+    "weight": 1,
+    "tags": [
+      "utility",
+      "light"
+    ],
+    "use": {
+      "kind": "utility",
+      "effect": "light_source",
+      "durationMinutes": 60
+    },
+    "image": "/assets/items/torch.png"
   },
   {
     "id": "ration",
     "name": "Ransum",
-    "description": "Bekal makanan untuk perjalanan.",
+    "description": "Bekal makanan kering untuk perjalanan.",
     "category": "consumable",
     "stackable": true,
+    "rarity": "common",
+    "value": 2,
+    "weight": 1,
     "effect": {
       "survival": "hunger",
       "recovery": 30
-    }
+    },
+    "image": "/assets/items/ration.png"
   },
   {
     "id": "water-flask",
     "name": "Air Minum",
-    "description": "Satu wadah air untuk diminum.",
+    "description": "Satu wadah air bersih untuk diminum.",
     "category": "consumable",
     "stackable": true,
+    "rarity": "common",
+    "value": 1,
+    "weight": 1,
     "effect": {
       "survival": "thirst",
       "recovery": 40
-    }
+    },
+    "image": "/assets/items/water-flask.png"
+  },
+  {
+    "id": "apple",
+    "name": "Apel Merah",
+    "description": "Buah segar yang cukup mengenyangkan.",
+    "category": "consumable",
+    "stackable": true,
+    "rarity": "common",
+    "value": 1,
+    "weight": 0.2,
+    "effect": {
+      "survival": "hunger",
+      "recovery": 10
+    },
+    "image": "/assets/items/apple.png"
+  },
+  {
+    "id": "dried-fish",
+    "name": "Ikan Asin",
+    "description": "Ikan yang diawetkan dengan garam. Tahan lama, tetapi membuat haus.",
+    "category": "consumable",
+    "stackable": true,
+    "rarity": "common",
+    "value": 2,
+    "weight": 0.4,
+    "effect": {
+      "survival": "hunger",
+      "recovery": 15
+    },
+    "image": "/assets/items/dried-fish.png"
+  },
+  {
+    "id": "herbal-tea",
+    "name": "Teh Herbal",
+    "description": "Minuman hangat dari daun kering yang menenangkan.",
+    "category": "consumable",
+    "stackable": true,
+    "rarity": "common",
+    "value": 2,
+    "weight": 0.2,
+    "effect": {
+      "survival": "thirst",
+      "recovery": 15
+    },
+    "image": "/assets/items/herbal-tea.png"
+  },
+  {
+    "id": "healing-herb",
+    "name": "Daun Penyembuh",
+    "description": "Daun beraroma tajam yang digunakan tabib sebagai bahan ramuan.",
+    "category": "material",
+    "stackable": true,
+    "rarity": "uncommon",
+    "value": 5,
+    "weight": 0.1,
+    "tags": [
+      "herb",
+      "alchemy"
+    ],
+    "image": "/assets/items/healing-herb.png"
+  },
+  {
+    "id": "mooncap-mushroom",
+    "name": "Jamur Bulan",
+    "description": "Jamur pucat yang hanya tumbuh di tempat lembap dan bercahaya remang.",
+    "category": "material",
+    "stackable": true,
+    "rarity": "uncommon",
+    "value": 8,
+    "weight": 0.1,
+    "tags": [
+      "herb",
+      "alchemy",
+      "rare-biome"
+    ],
+    "image": "/assets/items/mooncap-mushroom.png"
+  },
+  {
+    "id": "empty-vial",
+    "name": "Botol Ramuan Kosong",
+    "description": "Botol kaca kecil yang dapat digunakan untuk menyimpan ramuan.",
+    "category": "material",
+    "stackable": true,
+    "rarity": "common",
+    "value": 1,
+    "weight": 0.1,
+    "tags": [
+      "alchemy",
+      "container"
+    ],
+    "image": "/assets/items/empty-vial.png"
+  },
+  {
+    "id": "minor-healing-potion",
+    "name": "Ramuan Pemulih Kecil",
+    "description": "Ramuan merah yang dapat memulihkan luka ringan. Efek mekanis menunggu implementasi potion di engine.",
+    "category": "consumable",
+    "stackable": true,
+    "rarity": "uncommon",
+    "value": 25,
+    "weight": 0.5,
+    "tags": [
+      "potion",
+      "healing"
+    ],
+    "use": {
+      "kind": "restore_hp",
+      "amount": 4
+    },
+    "image": "/assets/items/minor-healing-potion.png"
+  },
+  {
+    "id": "antidote-bitter",
+    "name": "Penawar Pahit",
+    "description": "Ramuan herbal untuk menangani racun umum. Efek mekanis menunggu sistem kondisi.",
+    "category": "consumable",
+    "stackable": true,
+    "rarity": "uncommon",
+    "value": 15,
+    "weight": 0.3,
+    "tags": [
+      "potion",
+      "antidote"
+    ],
+    "image": "/assets/items/antidote-bitter.png"
+  },
+  {
+    "id": "copper-ring",
+    "name": "Cincin Tembaga",
+    "description": "Cincin sederhana dengan ukiran yang hampir aus.",
+    "category": "equipment",
+    "stackable": true,
+    "rarity": "common",
+    "value": 3,
+    "weight": 0.1,
+    "tags": [
+      "trinket",
+      "jewelry"
+    ],
+    "image": "/assets/items/copper-ring.png",
+    "slot": "ring"
+  },
+  {
+    "id": "silver-pendant",
+    "name": "Liontin Perak",
+    "description": "Liontin perak kecil berbentuk daun. Mungkin memiliki nilai sentimental.",
+    "category": "special",
+    "stackable": true,
+    "rarity": "uncommon",
+    "value": 18,
+    "weight": 0.1,
+    "tags": [
+      "jewelry",
+      "quest-clue"
+    ],
+    "image": "/assets/items/silver-pendant.png"
+  },
+  {
+    "id": "old-letter",
+    "name": "Surat Kusam",
+    "description": "Surat yang tintanya memudar. Nama penerimanya masih dapat dibaca: Elira.",
+    "category": "special",
+    "stackable": false,
+    "rarity": "uncommon",
+    "value": 0,
+    "weight": 0.1,
+    "tags": [
+      "quest",
+      "document"
+    ],
+    "image": "/assets/items/old-letter.png"
+  },
+  {
+    "id": "mine-token",
+    "name": "Lencana Tambang",
+    "description": "Lencana besi milik pekerja Tambang Tua.",
+    "category": "special",
+    "stackable": true,
+    "rarity": "common",
+    "value": 2,
+    "weight": 0.1,
+    "tags": [
+      "quest-clue",
+      "mine"
+    ],
+    "image": "/assets/items/mine-token.png"
+  },
+  {
+    "id": "amber-shard",
+    "name": "Serpihan Ambar",
+    "description": "Batu ambar kecil dengan serat gelap di dalamnya.",
+    "category": "material",
+    "stackable": true,
+    "rarity": "uncommon",
+    "value": 12,
+    "weight": 0.1,
+    "tags": [
+      "gem",
+      "crafting"
+    ],
+    "image": "/assets/items/amber-shard.png"
+  },
+  {
+    "id": "wolf-pelt",
+    "name": "Kulit Serigala",
+    "description": "Kulit serigala yang telah dibersihkan dan dikeringkan.",
+    "category": "material",
+    "stackable": true,
+    "rarity": "common",
+    "value": 6,
+    "weight": 1,
+    "tags": [
+      "crafting",
+      "hide"
+    ],
+    "image": "/assets/items/wolf-pelt.png"
+  },
+  {
+    "id": "iron-ore",
+    "name": "Bijih Besi",
+    "description": "Bongkahan bijih besi dari tambang.",
+    "category": "material",
+    "stackable": true,
+    "rarity": "common",
+    "value": 4,
+    "weight": 2,
+    "tags": [
+      "ore",
+      "crafting"
+    ],
+    "image": "/assets/items/iron-ore.png"
+  },
+  {
+    "id": "glowstone-dust",
+    "name": "Serbuk Batu Pendar",
+    "description": "Serbuk mineral yang memancarkan cahaya redup saat terkena udara.",
+    "category": "material",
+    "stackable": true,
+    "rarity": "rare",
+    "value": 30,
+    "weight": 0.1,
+    "tags": [
+      "arcane",
+      "crafting"
+    ],
+    "image": "/assets/items/glowstone-dust.png"
+  },
+  {
+    "id": "sealed-obsidian-idol",
+    "name": "Berhala Obsidian Tersegel",
+    "description": "Patung kecil hitam yang terasa hangat meski udara dingin. Asal-usulnya belum diketahui.",
+    "category": "special",
+    "stackable": false,
+    "rarity": "rare",
+    "value": 120,
+    "weight": 1,
+    "tags": [
+      "artifact",
+      "quest",
+      "cursed-unknown"
+    ],
+    "image": "/assets/items/sealed-obsidian-idol.png"
+  },
+  {
+    "id": "warden-key",
+    "name": "Kunci Penjaga Lama",
+    "description": "Kunci besi dengan lambang menara Kota Ambar. Tidak diketahui pintu mana yang cocok.",
+    "category": "special",
+    "stackable": false,
+    "rarity": "rare",
+    "value": 0,
+    "weight": 0.2,
+    "tags": [
+      "key",
+      "quest"
+    ],
+    "image": "/assets/items/warden-key.png"
+  },
+  {
+    "id": "starfall-gem",
+    "name": "Permata Runtuh Bintang",
+    "description": "Permata biru tua yang berkilau seperti langit malam. Sangat langka dan dicari kolektor.",
+    "category": "special",
+    "stackable": false,
+    "rarity": "very-rare",
+    "value": 350,
+    "weight": 0.1,
+    "tags": [
+      "gem",
+      "treasure",
+      "rare"
+    ],
+    "image": "/assets/items/starfall-gem.png"
+  },
+  {
+    "id": "ancient-map-fragment",
+    "name": "Fragmen Peta Kuno",
+    "description": "Potongan peta yang memperlihatkan simbol di balik pegunungan.",
+    "category": "special",
+    "stackable": false,
+    "rarity": "rare",
+    "value": 40,
+    "weight": 0.1,
+    "tags": [
+      "quest",
+      "map"
+    ],
+    "image": "/assets/items/ancient-map-fragment.png"
+  },
+  {
+    "id": "tarnished-coin",
+    "name": "Koin Kusam",
+    "description": "Koin lama yang sudah tidak berlaku sebagai mata uang, tetapi menarik bagi kolektor.",
+    "category": "special",
+    "stackable": true,
+    "rarity": "uncommon",
+    "value": 2,
+    "weight": 0.05,
+    "tags": [
+      "trinket",
+      "currency-history"
+    ],
+    "image": "/assets/items/tarnished-coin.png"
+  },
+  {
+    "id": "gold-coin-pouch",
+    "name": "Kantung Koin Emas",
+    "description": "Kantung berisi koin emas. Jumlahnya harus ditentukan oleh sistem loot, bukan narasi.",
+    "category": "currency",
+    "stackable": true,
+    "rarity": "uncommon",
+    "value": 0,
+    "weight": 0.2,
+    "tags": [
+      "currency",
+      "loot"
+    ],
+    "image": "/assets/items/gold-coin-pouch.png"
+  },
+  {
+    "id": "fine-travel-cloak",
+    "name": "Jubah Perjalanan Tebal",
+    "description": "Jubah wol tebal yang melindungi dari angin pegunungan.",
+    "category": "equipment",
+    "stackable": false,
+    "slot": "body",
+    "rarity": "uncommon",
+    "value": 18,
+    "weight": 2,
+    "tags": [
+      "clothing",
+      "cold-weather"
+    ],
+    "image": "/assets/items/fine-travel-cloak.png"
+  },
+  {
+    "id": "silvered-dagger",
+    "name": "Belati Bersalut Perak",
+    "description": "Belati ringan dengan lapisan perak tipis. Nilai khususnya bergantung pada musuh dan aturan yang aktif.",
+    "category": "equipment",
+    "stackable": false,
+    "slot": "mainHand",
+    "rarity": "rare",
+    "value": 75,
+    "weight": 1,
+    "tags": [
+      "weapon",
+      "silvered"
+    ],
+    "image": "/assets/items/silvered-dagger.png"
+  },
+  {
+    "id": "amber-compass",
+    "name": "Kompas Ambar",
+    "description": "Kompas tua yang jarumnya sesekali menunjuk ke arah reruntuhan.",
+    "category": "special",
+    "stackable": false,
+    "rarity": "rare",
+    "value": 90,
+    "weight": 0.3,
+    "tags": [
+      "artifact",
+      "exploration"
+    ],
+    "image": "/assets/items/amber-compass.png"
+  },
+  {
+    "id": "blackfen-reed",
+    "name": "Gelagah Rawa Hitam",
+    "description": "Batang tanaman rawa yang kuat dan lentur, dicari perajin tali dan keranjang.",
+    "category": "material",
+    "stackable": true,
+    "rarity": "common",
+    "value": 2,
+    "weight": 0.3,
+    "tags": [
+      "plant",
+      "crafting"
+    ],
+    "image": "/assets/items/blackfen-reed.png"
   }
 ]

@@ -2,6 +2,11 @@ import { passTime, performDeathSave, waitForRecovery } from "./survival";
 import { getLocation, hasServices, neighbors } from "./travel";
 import { CONSUMABLE_EFFECTS, getItemDefinition, removeItem } from "./inventory";
 import { appendGameEvent } from "./event-log";
+import {
+  getNpcById,
+  getObjectDefinition,
+  isNpcAvailable,
+} from "./world-content";
 import type { GameEventType, GameState } from "./types";
 
 export type Action =
@@ -11,7 +16,9 @@ export type Action =
   | { type: "sleep" }
   | { type: "use-item"; itemId: string }
   | { type: "death-save"; roll: number }
-  | { type: "wait-recovery" };
+  | { type: "wait-recovery" }
+  | { type: "talk"; targetId: string; message: string }
+  | { type: "interact"; objectId: string; verb: "inspect" | "read" | "search" };
 
 export const FOOD_PRICE = 2;
 
@@ -32,6 +39,15 @@ export function applyAction(
   action: Action,
 ): { state: GameState; message: string } {
   const status = state.status ?? "alive";
+
+  // Selama combat aktif, aksi dunia biasa tidak boleh melewati giliran combat.
+  if (state.combat && action.type !== "death-save") {
+    return finish(
+      state,
+      "Pertarungan sedang berlangsung. Selesaikan giliran combat terlebih dahulu.",
+      "action-rejected",
+    );
+  }
 
   if (status === "dead") {
     return finish(
@@ -107,6 +123,62 @@ export function applyAction(
   }
 
   switch (action.type) {
+    case "talk": {
+      const npc = getNpcById(action.targetId);
+
+      if (
+        !npc ||
+        npc.locationId !== state.locationId ||
+        !isNpcAvailable(npc, state.time)
+      ) {
+        return finish(
+          state,
+          "Orang yang ingin kau ajak bicara tidak berada di lokasi ini.",
+          "action-rejected",
+        );
+      }
+
+      const message = `Kau berbicara dengan ${npc.name}: ${action.message}`;
+
+      return finish(state, message, "talk");
+    }
+
+    case "interact": {
+      const definition = getObjectDefinition(action.objectId);
+      const runtimeObject = (state.worldObjects ?? []).find(
+        (object) =>
+          object.id === action.objectId &&
+          object.locationId === state.locationId,
+      );
+
+      if (!definition || !runtimeObject) {
+        return finish(
+          state,
+          "Objek tersebut tidak ditemukan di lokasi ini.",
+          "action-rejected",
+        );
+      }
+
+      if (!definition.availableActions.includes(action.verb)) {
+        return finish(
+          state,
+          "Objek tersebut tidak mendukung tindakan itu.",
+          "action-rejected",
+        );
+      }
+
+      const actionLabel =
+        action.verb === "read"
+          ? "Membaca"
+          : action.verb === "search"
+            ? "Mencari"
+            : "Memeriksa";
+
+      const message = `${actionLabel} ${definition.name}. ${definition.description} ${definition.flavorText}`;
+
+      return finish(state, message, "interaction");
+    }
+
     case "travel": {
       const target = neighbors(state.locationId).find(
         (location) => location.id === action.to,

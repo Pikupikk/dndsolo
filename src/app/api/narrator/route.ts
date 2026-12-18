@@ -1,19 +1,32 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { MASTER_PROMPT } from "@/narrator/master-prompt";
-import { INPUT_GUARD_PROMPT } from "@/narrator/input-guard";
+
 import {
   ACTION_INTERPRETER_PROMPT,
   isValidInterpretedAction,
   validateInterpretedAction,
   type ActionInterpreterContext,
 } from "@/narrator/action-interpreter";
+
 import {
   normalizeNarratorResponse,
   type NarratorContext,
-  type NarratorResponse,
 } from "@/narrator/types";
 
 const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
+
+class GroqApiError extends Error {
+  status: number;
+  retryAfter: number;
+
+  constructor(message: string, status: number, retryAfter = 0) {
+    super(message);
+    this.name = "GroqApiError";
+    this.status = status;
+    this.retryAfter = retryAfter;
+  }
+}
 
 function getApiConfig() {
   const apiKey = process.env.GROQ_API_KEY;
@@ -26,10 +39,33 @@ function getApiConfig() {
   return { apiKey, model };
 }
 
+function getRetrySeconds(errorText: string, headers: Headers): number {
+  // Membaca pesan seperti:
+  // Please try again in 11.085s
+  const match = errorText.match(/try again in\s+([\d.]+)\s*s/i);
+
+  if (match) {
+    return Math.max(1, Math.ceil(Number(match[1])));
+  }
+
+  const retryHeader = headers.get("retry-after");
+
+  if (retryHeader) {
+    const seconds = Number(retryHeader);
+
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.ceil(seconds);
+    }
+  }
+
+  return 15;
+}
+
 async function callGroq(
   systemPrompt: string,
   userContent: string,
   jsonMode = false,
+  temperature = 0.5,
 ): Promise<string> {
   const { apiKey, model } = getApiConfig();
 
@@ -41,22 +77,43 @@ async function callGroq(
     },
     body: JSON.stringify({
       model,
-      temperature: 0.7,
+      temperature,
       messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userContent },
+        {
+          role: "system",
+          content: systemPrompt,
+        },
+        {
+          role: "user",
+          content: userContent,
+        },
       ],
-      ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
+      ...(jsonMode
+        ? {
+            response_format: {
+              type: "json_object",
+            },
+          }
+        : {}),
     }),
   });
 
   if (!response.ok) {
     const errorText = await response.text();
+
     console.error("Groq API error:", errorText);
-    throw new Error("Gagal menghubungi layanan AI.");
+
+    if (response.status === 429) {
+      const retryAfter = getRetrySeconds(errorText, response.headers);
+
+      throw new GroqApiError("AI sedang sibuk.", 429, retryAfter);
+    }
+
+    throw new GroqApiError("Gagal menghubungi layanan AI.", response.status);
   }
 
   const data = await response.json();
+
   const content = data.choices?.[0]?.message?.content;
 
   if (typeof content !== "string" || !content.trim()) {
@@ -66,36 +123,10 @@ async function callGroq(
   return content.trim();
 }
 
-function createOutWorldResponse(): NarratorResponse {
-  return {
-    narrative:
-      "Sang Dungeon Master mengabaikan pertanyaan itu. Dunia petualangan masih menantimu. Tetaplah berfokus pada perjalananmu.",
-    choices: [
-      {
-        id: "choice_1",
-        label: "Lanjutkan perjalanan",
-        intent: "continue_adventure",
-      },
-      {
-        id: "choice_2",
-        label: "Periksa sekitar",
-        intent: "inspect_surroundings",
-      },
-      { id: "choice_3", label: "Bicara dengan NPC", intent: "talk_to_npc" },
-      {
-        id: "choice_4",
-        label: "Periksa inventaris",
-        intent: "check_inventory",
-      },
-      { id: "choice_5", label: "Jelajahi lokasi", intent: "explore_location" },
-    ],
-    needs_clarification: false,
-    clarification: null,
-  };
-}
-
 function isValidContext(value: unknown): value is NarratorContext {
-  if (!value || typeof value !== "object") return false;
+  if (!value || typeof value !== "object") {
+    return false;
+  }
 
   const context = value as Record<string, unknown>;
 
@@ -113,23 +144,39 @@ function buildInterpreterContext(
 ): ActionInterpreterContext {
   return {
     playerInput: context.playerInput,
+
     character: {
       name: context.character.name,
       heroClass: context.character.heroClass,
     },
+
     location: {
       id: context.location.id,
       name: context.location.name,
       connectedLocations: context.location.connectedLocations,
     },
+
     inventory: context.inventory.map((item) => ({
       id: item.id,
       qty: item.qty,
     })),
+
     worldObjects: context.worldObjects.map((object) => ({
       id: object.id,
+      name: object.name,
       locationId: object.locationId,
       status: object.status,
+      description: "",
+      availableActions: object.availableActions,
+    })),
+
+    npcs: context.npcs.map((npc) => ({
+      id: npc.id,
+      name: npc.name,
+      role: npc.role,
+      locationId: npc.locationId,
+      availability: npc.availability,
+      knowledge: [],
     })),
   };
 }
@@ -146,6 +193,7 @@ export async function POST(request: NextRequest) {
     }
 
     const requestBody = body as Record<string, unknown>;
+
     const contextValue = requestBody.context;
     const mode = requestBody.mode;
 
@@ -173,12 +221,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // MODE NARRATE: AI hanya menceritakan hasil dari Engine.
+    // MODE DUNGEON MASTER
     if (mode === "narrate") {
       const narratorResult = await callGroq(
         MASTER_PROMPT,
         JSON.stringify(context),
         true,
+        0.7,
       );
 
       let parsedResult: unknown;
@@ -187,7 +236,9 @@ export async function POST(request: NextRequest) {
         parsedResult = JSON.parse(narratorResult);
       } catch {
         return NextResponse.json(
-          { error: "Format respons Dungeon Master tidak valid." },
+          {
+            error: "Format respons Dungeon Master tidak valid.",
+          },
           { status: 502 },
         );
       }
@@ -201,7 +252,9 @@ export async function POST(request: NextRequest) {
         );
 
         return NextResponse.json(
-          { error: "Respons Dungeon Master gagal divalidasi." },
+          {
+            error: "Respons Dungeon Master gagal divalidasi.",
+          },
           { status: 502 },
         );
       }
@@ -209,29 +262,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(normalizedResult);
     }
 
-    // TAHAP 1: INPUT GUARD
-    const guardResult = await callGroq(INPUT_GUARD_PROMPT, playerInput);
-
-    const classification = guardResult
-      .replace(/["'`]/g, "")
-      .trim()
-      .toUpperCase();
-
-    if (classification === "OUT_WORLD") {
-      return NextResponse.json({
-        outWorld: true,
-        response: createOutWorldResponse(),
-      });
-    }
-
-    if (classification !== "IN_WORLD") {
-      return NextResponse.json(
-        { error: "Input Guard memberikan hasil yang tidak valid." },
-        { status: 502 },
-      );
-    }
-
-    // TAHAP 2: ACTION INTERPRETER
+    // MODE ACTION INTERPRETER
     const interpreterContext = buildInterpreterContext(context);
 
     const interpreterPrompt = ACTION_INTERPRETER_PROMPT.replace(
@@ -241,8 +272,9 @@ export async function POST(request: NextRequest) {
 
     const interpreterResult = await callGroq(
       interpreterPrompt,
-      "Terjemahkan aksi pemain sesuai GAME CONTEXT dan keluarkan JSON.",
+      "Terjemahkan aksi pemain sesuai GAME CONTEXT. Keluarkan JSON valid saja.",
       true,
+      0.2,
     );
 
     let parsedAction: unknown;
@@ -250,15 +282,26 @@ export async function POST(request: NextRequest) {
     try {
       parsedAction = JSON.parse(interpreterResult);
     } catch {
+      console.error("INVALID ACTION JSON:", interpreterResult);
+
       return NextResponse.json(
-        { error: "Format aksi dari Action Interpreter tidak valid." },
+        {
+          error: "Format aksi dari Action Interpreter tidak valid.",
+        },
         { status: 502 },
       );
     }
 
     if (!isValidInterpretedAction(parsedAction)) {
+      console.error(
+        "INVALID ACTION INTERPRETER RESPONSE:",
+        JSON.stringify(parsedAction, null, 2),
+      );
+
       return NextResponse.json(
-        { error: "Aksi dari Action Interpreter gagal divalidasi." },
+        {
+          error: "Aksi dari Action Interpreter gagal divalidasi.",
+        },
         { status: 502 },
       );
     }
@@ -276,8 +319,30 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("Narrator API error:", error);
 
+    if (error instanceof GroqApiError) {
+      const headers: HeadersInit = {};
+
+      if (error.status === 429) {
+        headers["Retry-After"] = String(error.retryAfter);
+      }
+
+      return NextResponse.json(
+        {
+          error: error.message,
+          retryable: error.status === 429,
+          retryAfter: error.retryAfter,
+        },
+        {
+          status: error.status,
+          headers,
+        },
+      );
+    }
+
     return NextResponse.json(
-      { error: "Terjadi kesalahan saat memproses aksi pemain." },
+      {
+        error: "Terjadi kesalahan saat memproses aksi.",
+      },
       { status: 500 },
     );
   }

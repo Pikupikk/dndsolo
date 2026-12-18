@@ -1,0 +1,62 @@
+[
+  {
+    "id": "wild-wolf",
+    "name": "Serigala Liar",
+    "description": "Serigala lapar yang menganggapmu ancaman atau mangsa.",
+    "hp": 9,
+    "armorClass": 12,
+    "attackBonus": 3,
+    "damageDie": 4,
+    "damageBonus": 2,
+    "xp": 25,
+    "goldMin": 0,
+    "goldMax": 0,
+    "loot": [
+      {
+        "itemId": "wolf-pelt",
+        "chance": 0.5,
+        "quantity": 1
+      }
+    ]
+  },
+  {
+    "id": "bandit-scout",
+    "name": "Perampok Pengintai",
+    "description": "Perampok bersenjata yang menjaga jalur dagang.",
+    "hp": 12,
+    "armorClass": 13,
+    "attackBonus": 3,
+    "damageDie": 6,
+    "damageBonus": 1,
+    "xp": 40,
+    "goldMin": 2,
+    "goldMax": 6,
+    "loot": [
+      {
+        "itemId": "ration",
+        "chance": 0.25,
+        "quantity": 1
+      }
+    ]
+  },
+  {
+    "id": "goblin-raider",
+    "name": "Goblin Penyerbu",
+    "description": "Goblin kecil yang menyerang dengan gerakan cepat.",
+    "hp": 7,
+    "armorClass": 13,
+    "attackBonus": 4,
+    "damageDie": 6,
+    "damageBonus": 2,
+    "xp": 30,
+    "goldMin": 1,
+    "goldMax": 4,
+    "loot": [
+      {
+        "itemId": "rusty-knife",
+        "chance": 0.2,
+        "quantity": 1
+      }
+    ]
+  }
+]

@@ -1,0 +1,350 @@
+[
+  {
+    "id": "object-village-well",
+    "name": "Sumur Desa",
+    "locationId": "desa-hilir",
+    "description": "Sumber air bersih di tengah desa.",
+    "initialStatus": "active",
+    "availableActions": [
+      "inspect",
+      "drink"
+    ],
+    "discovery": "known_on_arrival",
+    "interactionRange": "same_location",
+    "stateScope": "world_instance",
+    "flavorText": "Air sumur terasa dingin dan segar."
+  },
+  {
+    "id": "object-village-noticeboard",
+    "name": "Papan Pengumuman Desa",
+    "locationId": "desa-hilir",
+    "description": "Papan kayu berisi pengumuman warga dan pekerjaan kecil.",
+    "initialStatus": "active",
+    "availableActions": [
+      "inspect",
+      "read"
+    ],
+    "discovery": "known_on_arrival",
+    "interactionRange": "same_location",
+    "stateScope": "world_instance",
+    "flavorText": "Beberapa pengumuman lama dan satu catatan baru tertempel di papan."
+  },
+  {
+    "id": "object-village-storehouse",
+    "name": "Gudang Desa",
+    "locationId": "desa-hilir",
+    "description": "Gudang kayu milik warga yang dikunci pada malam hari.",
+    "initialStatus": "locked",
+    "availableActions": [
+      "inspect",
+      "lockpick"
+    ],
+    "discovery": "known_on_arrival",
+    "interactionRange": "same_location",
+    "stateScope": "world_instance",
+    "flavorText": "Gemboknya tampak tua, tetapi masih kokoh."
+  },
+  {
+    "id": "object-ambar-gate",
+    "name": "Gerbang Kota Ambar",
+    "locationId": "kota-ambar",
+    "description": "Gerbang kayu berlapis besi yang dijaga sepanjang hari.",
+    "initialStatus": "closed",
+    "availableActions": [
+      "inspect",
+      "talk",
+      "open"
+    ],
+    "discovery": "known_on_arrival",
+    "interactionRange": "same_location",
+    "stateScope": "world_instance",
+    "flavorText": "Penjaga meminta alasan kedatangan sebelum mengizinkanmu lewat."
+  },
+  {
+    "id": "object-ambar-market-stall",
+    "name": "Kios Pasar",
+    "locationId": "kota-ambar",
+    "description": "Deretan kios yang menjual makanan, kain, dan perlengkapan perjalanan.",
+    "initialStatus": "active",
+    "availableActions": [
+      "inspect",
+      "trade"
+    ],
+    "discovery": "known_on_arrival",
+    "interactionRange": "same_location",
+    "stateScope": "world_instance",
+    "flavorText": "Pedagang menata barang dagangannya sambil memanggil calon pembeli."
+  },
+  {
+    "id": "object-ambar-well",
+    "name": "Sumur Kota",
+    "locationId": "kota-ambar",
+    "description": "Sumur umum di dekat pasar.",
+    "initialStatus": "active",
+    "availableActions": [
+      "inspect",
+      "drink"
+    ],
+    "discovery": "known_on_arrival",
+    "interactionRange": "same_location",
+    "stateScope": "world_instance",
+    "flavorText": "Tali timba berderit ketika ember diturunkan."
+  },
+  {
+    "id": "object-tavern-noticeboard",
+    "name": "Papan Misi Kedai",
+    "locationId": "kota-ambar",
+    "description": "Papan kecil di Kedai Tanduk Patah untuk kabar dan pekerjaan.",
+    "initialStatus": "active",
+    "availableActions": [
+      "inspect",
+      "read"
+    ],
+    "discovery": "known_on_arrival",
+    "interactionRange": "same_location",
+    "stateScope": "world_instance",
+    "flavorText": "Ada catatan pekerjaan pengawalan dan pencarian barang hilang."
+  },
+  {
+    "id": "object-tavern-dice-table",
+    "name": "Meja Dadu Kedai",
+    "locationId": "kota-ambar",
+    "description": "Meja bundar dengan bekas goresan dan beberapa kursi reyot.",
+    "initialStatus": "active",
+    "availableActions": [
+      "inspect",
+      "play"
+    ],
+    "discovery": "known_on_arrival",
+    "interactionRange": "same_location",
+    "stateScope": "world_instance",
+    "flavorText": "Beberapa pelanggan memainkan permainan dadu sederhana."
+  },
+  {
+    "id": "object-inn-ledger",
+    "name": "Buku Tamu Penginapan",
+    "locationId": "kota-ambar",
+    "description": "Buku tebal berisi nama tamu dan catatan kamar.",
+    "initialStatus": "active",
+    "availableActions": [
+      "inspect",
+      "read"
+    ],
+    "discovery": "known_on_arrival",
+    "interactionRange": "same_location",
+    "stateScope": "world_instance",
+    "flavorText": "Nama-nama pelancong dari berbagai wilayah memenuhi halaman."
+  },
+  {
+    "id": "object-blacksmith-anvil",
+    "name": "Landasan Besi",
+    "locationId": "kota-ambar",
+    "description": "Landasan besar di bengkel Borin, dikelilingi perkakas.",
+    "initialStatus": "active",
+    "availableActions": [
+      "inspect",
+      "craft"
+    ],
+    "discovery": "known_on_arrival",
+    "interactionRange": "same_location",
+    "stateScope": "world_instance",
+    "flavorText": "Bunyi palu menggema dari bengkel."
+  },
+  {
+    "id": "object-city-cell-door",
+    "name": "Pintu Sel Penjara",
+    "locationId": "kota-ambar",
+    "description": "Pintu besi menuju ruang tahanan kota.",
+    "initialStatus": "locked",
+    "availableActions": [
+      "inspect"
+    ],
+    "discovery": "known_on_arrival",
+    "interactionRange": "same_location",
+    "stateScope": "world_instance",
+    "flavorText": "Dua penjaga mengawasi pintu dan tidak membiarkan orang masuk sembarangan."
+  },
+  {
+    "id": "object-mine-cart",
+    "name": "Gerobak Tambang",
+    "locationId": "tambang-tua",
+    "description": "Gerobak tambang berkarat dengan satu roda miring.",
+    "initialStatus": "disabled",
+    "availableActions": [
+      "inspect",
+      "repair"
+    ],
+    "discovery": "known_on_arrival",
+    "interactionRange": "same_location",
+    "stateScope": "world_instance",
+    "flavorText": "Roda gerobak macet dan relnya tertutup debu."
+  },
+  {
+    "id": "object-mine-sealed-door",
+    "name": "Pintu Lorong Tertutup",
+    "locationId": "tambang-tua",
+    "description": "Pintu kayu penyangga yang dipaku setelah kecelakaan lama.",
+    "initialStatus": "locked",
+    "availableActions": [
+      "inspect",
+      "open"
+    ],
+    "discovery": "known_on_arrival",
+    "interactionRange": "same_location",
+    "stateScope": "world_instance",
+    "flavorText": "Dari balik pintu terdengar tetesan air dan gema samar."
+  },
+  {
+    "id": "object-forest-campfire",
+    "name": "Bekas Perapian",
+    "locationId": "hutan-rimbun",
+    "description": "Lingkar batu hitam dengan abu yang belum sepenuhnya dingin.",
+    "initialStatus": "disabled",
+    "availableActions": [
+      "inspect"
+    ],
+    "discovery": "known_on_arrival",
+    "interactionRange": "same_location",
+    "stateScope": "world_instance",
+    "flavorText": "Seseorang berkemah di sini belum lama berselang."
+  },
+  {
+    "id": "object-forest-hollow-tree",
+    "name": "Pohon Berongga",
+    "locationId": "hutan-rimbun",
+    "description": "Pohon tua dengan lubang gelap di pangkal batang.",
+    "initialStatus": "closed",
+    "availableActions": [
+      "inspect",
+      "search"
+    ],
+    "discovery": "known_on_arrival",
+    "interactionRange": "same_location",
+    "stateScope": "world_instance",
+    "flavorText": "Ada sesuatu yang terselip jauh di dalam rongga."
+  },
+  {
+    "id": "object-mountain-shrine",
+    "name": "Altar Batu",
+    "locationId": "gunung-kelam",
+    "description": "Altar kecil di lereng gunung dengan simbol yang terkikis.",
+    "initialStatus": "disabled",
+    "availableActions": [
+      "inspect",
+      "arcana"
+    ],
+    "discovery": "known_on_arrival",
+    "interactionRange": "same_location",
+    "stateScope": "world_instance",
+    "flavorText": "Simbolnya menyerupai bintang yang jatuh ke bumi."
+  },
+  {
+    "id": "object-ruins-stone-door",
+    "name": "Pintu Batu Reruntuhan",
+    "locationId": "reruntuhan",
+    "description": "Pintu batu dengan tiga cekungan berbentuk lingkaran.",
+    "initialStatus": "locked",
+    "availableActions": [
+      "inspect",
+      "arcana",
+      "open"
+    ],
+    "discovery": "known_on_arrival",
+    "interactionRange": "same_location",
+    "stateScope": "world_instance",
+    "flavorText": "Debu tipis bergetar ketika tanganmu mendekati ukiran."
+  },
+  {
+    "id": "object-ruins-broken-statue",
+    "name": "Patung Pecah",
+    "locationId": "reruntuhan",
+    "description": "Patung tanpa kepala yang ditumbuhi lumut.",
+    "initialStatus": "disabled",
+    "availableActions": [
+      "inspect",
+      "search"
+    ],
+    "discovery": "known_on_arrival",
+    "interactionRange": "same_location",
+    "stateScope": "world_instance",
+    "flavorText": "Di bawah alas patung tampak celah sempit."
+  },
+  {
+    "id": "object-cemetery-nameless-grave",
+    "name": "Makam Tanpa Nama",
+    "locationId": "pemakaman",
+    "description": "Nisan polos yang tampak lebih baru daripada makam di sekitarnya.",
+    "initialStatus": "closed",
+    "availableActions": [
+      "inspect",
+      "read"
+    ],
+    "discovery": "known_on_arrival",
+    "interactionRange": "same_location",
+    "stateScope": "world_instance",
+    "flavorText": "Tanah di depannya pernah digali dan dirapikan kembali."
+  },
+  {
+    "id": "object-swamp-sunken-crate",
+    "name": "Peti Terendam",
+    "locationId": "rawa-kabut",
+    "description": "Peti kayu tersangkut akar di tepi air keruh.",
+    "initialStatus": "locked",
+    "availableActions": [
+      "inspect",
+      "open"
+    ],
+    "discovery": "known_on_arrival",
+    "interactionRange": "same_location",
+    "stateScope": "world_instance",
+    "flavorText": "Tali pengikatnya membengkak karena air dan lumpur."
+  },
+  {
+    "id": "object-swamp-stone-marker",
+    "name": "Penanda Batu Rawa",
+    "locationId": "rawa-kabut",
+    "description": "Batu pendek dengan guratan simbol yang hampir tertutup lumut.",
+    "initialStatus": "disabled",
+    "availableActions": [
+      "inspect",
+      "arcana"
+    ],
+    "discovery": "known_on_arrival",
+    "interactionRange": "same_location",
+    "stateScope": "world_instance",
+    "flavorText": "Guratan itu terasa lebih dalam daripada yang terlihat."
+  },
+  {
+    "id": "object-rare-cache-ruins",
+    "name": "Kompartemen Tersembunyi",
+    "locationId": "reruntuhan",
+    "description": "Ruang kecil tersembunyi di balik batu yang dapat ditemukan setelah memeriksa Patung Pecah.",
+    "initialStatus": "locked",
+    "availableActions": [
+      "inspect",
+      "open",
+      "take"
+    ],
+    "discovery": "requires_discovery",
+    "discoveryCondition": "object-ruins-broken-statue searched",
+    "interactionRange": "same_location",
+    "stateScope": "world_instance",
+    "flavorText": "Batu di belakang alas patung bergeser beberapa jari."
+  },
+  {
+    "id": "object-old-warden-tomb",
+    "name": "Makam Penjaga Lama",
+    "locationId": "pemakaman",
+    "description": "Makam tersembunyi di balik semak, hanya dapat ditemukan setelah memecahkan petunjuk makam tanpa nama.",
+    "initialStatus": "locked",
+    "availableActions": [
+      "inspect",
+      "read"
+    ],
+    "discovery": "requires_discovery",
+    "discoveryCondition": "secret of npc-sister-vedra unlocked",
+    "interactionRange": "same_location",
+    "stateScope": "world_instance",
+    "flavorText": "Lambang menara terukir di sisi nisan."
+  }
+]
