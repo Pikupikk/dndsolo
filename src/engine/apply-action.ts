@@ -1,5 +1,5 @@
 import { passTime, performDeathSave, waitForRecovery } from "./survival";
-import { getLocation, hasServices, neighbors } from "./travel";
+import { findRoute, getLocation, hasServices } from "./travel";
 import { CONSUMABLE_EFFECTS, getItemDefinition, removeItem } from "./inventory";
 import { appendGameEvent } from "./event-log";
 import {
@@ -180,22 +180,46 @@ export function applyAction(
     }
 
     case "travel": {
-      const target = neighbors(state.locationId).find(
-        (location) => location.id === action.to,
-      );
+      const route = findRoute(state.locationId, action.to);
 
-      if (!target) {
-        return finish(state, "Tidak ada jalan ke sana.", "action-rejected");
+      if (!route || route.length < 2) {
+        return finish(state, "Lokasi tujuan tidak dapat dicapai dari sini.", "action-rejected");
       }
 
-      const next = {
-        ...passTime(state, 2),
-        locationId: target.id,
-      };
+      let nextState = state;
+      const traveled: string[] = [];
 
-      const message = `Setelah dua jam berjalan, kau tiba di ${target.name}.`;
+      // Setiap ruas perjalanan memakan waktu dua jam. Survival tetap
+      // berjalan dan perjalanan berhenti jika karakter tumbang di tengah rute.
+      for (const nextLocationId of route.slice(1)) {
+        const advanced = passTime(nextState, 2);
+        if ((advanced.status ?? "alive") !== "alive" || advanced.hero.hp <= 0) {
+          nextState = advanced;
+          break;
+        }
 
-      return finish(next, message, "travel");
+        nextState = {
+          ...advanced,
+          locationId: nextLocationId,
+          currentPlaceId: null,
+        };
+        traveled.push(getLocation(nextLocationId).name);
+      }
+
+      if (traveled.length === 0) {
+        return finish(
+          nextState,
+          "Kondisimu memburuk sebelum perjalanan dapat dilanjutkan.",
+          "travel",
+        );
+      }
+
+      const target = getLocation(nextState.locationId);
+      const message = traveled.length === 1
+        ? `Setelah dua jam berjalan, kau tiba di ${target.name}.`
+        : `Kau menempuh rute melalui ${traveled.join(" → ")} dan tiba di ${target.name}. Total waktu perjalanan: ${traveled.length * 2} jam.`;
+
+      return finish(nextState, message, "travel");
     }
 
     case "eat": {

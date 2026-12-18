@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { applyAction, type Action } from "@/engine/apply-action";
-import { listEnemies, performCombatAction, startCombat, type CombatPlayerAction } from "@/engine/combat";
+import { appendGameEvent } from "@/engine/event-log";
+import { performCombatAction, type CombatPlayerAction } from "@/engine/combat";
 import { CLASSES, RACES } from "@/engine/character";
 import { modifier } from "@/engine/dice";
 import { clock, warnings } from "@/engine/survival";
@@ -17,6 +18,8 @@ import type { EquipmentSlot, ItemCategory } from "@/engine/types";
 import { storySave } from "@/storage/story";
 import type { InterpretedAction } from "@/narrator/action-interpreter";
 import { useDiceStore } from "@/store/dice-store";
+import { buyItem, getShopStock, sellItem, workInTown } from "@/engine/economy";
+import { enterPlace, getCurrentPlace } from "@/engine/places";
 
 type Tab = "cerita" | "map" | "tas" | "hero";
 
@@ -326,11 +329,6 @@ export default function PlayPage() {
     if (result.ended || !result.state.combat) setDiceRequest(null);
   }
 
-  function beginEncounter(enemyId: string) {
-    if (!game || game.combat || sending) return;
-    const result = startCombat(game, enemyId);
-    saveCombatResult(result);
-  }
 
   function runCombatAction(action: CombatPlayerAction) {
     if (!game || !game.combat || sending) return;
@@ -341,14 +339,16 @@ export default function PlayPage() {
   function requestCombatRoll(
     label: string,
     sides: 4 | 6 | 8 | 10 | 12 | 20,
-    onRoll: (value: number) => void,
+    onRoll: (value: number, values?: number[]) => void,
+    count = 1,
   ) {
     setDiceRequest({
       label,
       sides,
+      count,
       locked: false,
-      run: (value: number) => {
-        onRoll(value);
+      run: (value: number, values?: number[]) => {
+        onRoll(value, values);
         return `${label}: ${value}`;
       },
     });
@@ -364,25 +364,19 @@ export default function PlayPage() {
           ? 6
           : 4;
       const critical = attackRoll === 20;
-      requestCombatRoll("Damage Roll", damageDie, (firstDamage) => {
-        if (!critical) {
+      requestCombatRoll(
+        critical ? "Critical Damage Roll" : "Damage Roll",
+        damageDie,
+        (_totalDamage, damageRolls) => {
           const result = performCombatAction(game, {
             type: "attack",
             attackRoll,
-            damageRolls: [firstDamage],
+            damageRolls: damageRolls ?? [_totalDamage],
           });
           saveCombatResult(result);
-          return;
-        }
-        requestCombatRoll("Critical Damage Roll", damageDie, (secondDamage) => {
-          const result = performCombatAction(game, {
-            type: "attack",
-            attackRoll,
-            damageRolls: [firstDamage, secondDamage],
-          });
-          saveCombatResult(result);
-        });
-      });
+        },
+        critical ? 2 : 1,
+      );
     });
   }
 
@@ -393,8 +387,14 @@ export default function PlayPage() {
         runCombatAction({ type: "skill", skill, checkRoll });
         return;
       }
-      requestCombatRoll("Arcana Damage", 6, (damageRoll) => {
-        runCombatAction({ type: "skill", skill, checkRoll, damageRoll });
+      requestCombatRoll("Arcana Damage", 6, (damageRoll, damageRolls) => {
+        runCombatAction({
+          type: "skill",
+          skill,
+          checkRoll,
+          damageRoll,
+          damageRolls,
+        });
       });
     });
   }
@@ -447,14 +447,26 @@ export default function PlayPage() {
       }
 
       if (action.type === "unknown") {
-        setLog([action.reason]);
-        return;
+        // Fallback: teruskan input asli ke Dungeon Master sebagai tindakan bebas.
       }
 
       // TAHAP 2: SIAPKAN GAME STATE
       let nextState = game;
 
-      if (action.type !== "explore") {
+      if (action.type === "enter-place") {
+        const placeResult = enterPlace(game, action.placeId);
+        nextState = placeResult.state;
+        setGame(nextState);
+        localSave.save(nextState);
+        setLog([placeResult.message]);
+      }
+
+      if (
+        action.type !== "explore" &&
+        action.type !== "free" &&
+        action.type !== "unknown" &&
+        action.type !== "enter-place"
+      ) {
         let engineAction: Action;
 
         switch (action.type) {
@@ -514,6 +526,18 @@ export default function PlayPage() {
         setLog([engineResult.message]);
       }
 
+      // Simpan maksud bebas pemain sebagai event agar Dungeon Master
+      // dan NPC dapat menjaga kesinambungan interaksi pada giliran berikutnya.
+      if (action.type === "free" || action.type === "unknown" || action.type === "explore") {
+        nextState = appendGameEvent(
+          nextState,
+          "interaction",
+          `${game.hero.name}: ${text}`,
+        );
+        setGame(nextState);
+        localSave.save(nextState);
+      }
+
       // TAHAP 4: DUNGEON MASTER
       const updatedContext = buildNarratorContext(nextState, text);
 
@@ -530,6 +554,23 @@ export default function PlayPage() {
       }
 
       const narratorResult = narratorData as unknown as NarratorResponse;
+
+      // Simpan ucapan NPC yang benar-benar berasal dari NPC terdaftar ke event log.
+      // Event ini menjadi memori percakapan untuk giliran berikutnya.
+      for (const segment of narratorResult.segments) {
+        if (segment.type === "dialogue") {
+          nextState = appendGameEvent(
+            nextState,
+            "talk",
+            `${segment.speaker}: ${segment.text}`,
+          );
+        }
+      }
+
+      if (narratorResult.segments.some((segment) => segment.type === "dialogue")) {
+        setGame(nextState);
+        localSave.save(nextState);
+      }
 
       // Simpan segmen untuk ditampilkan.
       setLog(
@@ -674,6 +715,28 @@ export default function PlayPage() {
     addLog(result.message);
   }
 
+  function handleEconomyResult(result: { state: typeof game; message: string }) {
+    if (!result.state) return;
+    setGame(result.state);
+    localSave.save(result.state);
+    addLog(result.message);
+  }
+
+  function handleBuy(itemId: string) {
+    if (!game) return;
+    handleEconomyResult(buyItem(game, itemId));
+  }
+
+  function handleSell(itemId: string) {
+    if (!game) return;
+    handleEconomyResult(sellItem(game, itemId));
+  }
+
+  function handleTownWork() {
+    if (!game) return;
+    handleEconomyResult(workInTown(game));
+  }
+
   function handleEquip(itemId: string) {
     const safeGame = {
       ...game!,
@@ -722,9 +785,14 @@ export default function PlayPage() {
         {activeTab === "cerita" && (
           <>
             <section className="border-b border-zinc-800 py-5">
-              <h2 className="mb-3 font-semibold text-amber-400">
+              <h2 className="mb-1 font-semibold text-amber-400">
                 {location.name}
               </h2>
+              {getCurrentPlace(game) ? (
+                <p className="mb-3 text-xs text-zinc-500">
+                  {getCurrentPlace(game)?.name}
+                </p>
+              ) : null}
 
               <div className="space-y-4">
                 {log.length === 0 ? (
@@ -843,19 +911,50 @@ export default function PlayPage() {
                 )}
                 <p className="text-xs text-amber-400">Gunakan tombol dadu di kanan bawah untuk lemparan yang diminta.</p>
               </section>
-            ) : characterStatus === "alive" ? (
+            ) : null}
+
+            {!game.combat && game.locationId === "kota-ambar" && game.currentPlaceId === "market" && characterStatus === "alive" && (
               <section className="space-y-3 border-b border-zinc-800 py-5">
-                <h3 className="text-sm font-semibold text-zinc-300">Encounter</h3>
-                <p className="text-xs text-zinc-500">Pilih musuh untuk memulai encounter uji coba.</p>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-semibold text-zinc-300">Pasar Kota Ambar</h3>
+                    <p className="mt-1 text-xs text-zinc-500">Beli perlengkapan dan kebutuhan perjalanan.</p>
+                  </div>
+                  <p className="text-sm font-semibold text-amber-400">{game.gold} gp</p>
+                </div>
                 <div className="grid grid-cols-1 gap-2">
-                  {listEnemies().map((enemy) => (
-                    <button key={enemy.id} type="button" onClick={() => beginEncounter(enemy.id)} className={button}>
-                      {enemy.name} · HP {enemy.hp} · AC {enemy.armorClass}
-                    </button>
+                  {getShopStock().map(({ definition, buyPrice }) => (
+                    <div key={definition.id} className="flex items-center gap-3 rounded-lg border border-zinc-800 p-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm text-zinc-200">{definition.name}</p>
+                        <p className="text-xs text-zinc-500">{definition.description}</p>
+                        <p className="mt-1 text-xs text-amber-400">{buyPrice} gp</p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={sending || game.gold < buyPrice}
+                        onClick={() => handleBuy(definition.id)}
+                        className="rounded border border-amber-700 px-3 py-2 text-xs text-amber-400 hover:bg-amber-500/10 disabled:opacity-40"
+                      >
+                        Beli
+                      </button>
+                    </div>
                   ))}
                 </div>
+                <div className="rounded-lg border border-zinc-800 p-3">
+                  <p className="text-sm font-medium text-zinc-200">Pekerjaan harian</p>
+                  <p className="mt-1 text-xs text-zinc-500">Bekerja selama 4 jam dan menerima 8 gp. Waktu dan kebutuhan karakter tetap berjalan.</p>
+                  <button
+                    type="button"
+                    disabled={sending}
+                    onClick={handleTownWork}
+                    className="mt-3 rounded border border-zinc-700 px-3 py-2 text-xs text-zinc-200 hover:border-amber-500 disabled:opacity-40"
+                  >
+                    Ambil pekerjaan · 8 gp
+                  </button>
+                </div>
               </section>
-            ) : null}
+            )}
 
             <section className="space-y-3 py-5">
               <h3 className="text-sm font-semibold text-zinc-300">Aksi</h3>
@@ -1100,6 +1199,16 @@ export default function PlayPage() {
                                     className="rounded border border-amber-700 px-3 py-1.5 text-xs text-amber-400 hover:bg-amber-500/10 disabled:opacity-40"
                                   >
                                     Equip
+                                  </button>
+                                )}
+                                {game.locationId === "kota-ambar" && game.currentPlaceId === "market" && (definition.value ?? 0) > 0 && definition.category !== "special" && definition.category !== "currency" && (
+                                  <button
+                                    type="button"
+                                    disabled={sending}
+                                    onClick={() => handleSell(item.id)}
+                                    className="rounded border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:border-amber-500 hover:text-amber-400 disabled:opacity-40"
+                                  >
+                                    Jual 1 · {Math.max(1, Math.floor((definition.value ?? 0) * 0.5))} gp
                                   </button>
                                 )}
                               </div>

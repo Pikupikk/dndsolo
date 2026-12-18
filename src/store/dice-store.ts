@@ -4,7 +4,8 @@ import type { Sides } from "@/engine/dice";
 export interface RollRequest {
   label: string;
   sides: Sides;
-  run: (value: number) => string;
+  count?: number;
+  run: (value: number, values?: number[]) => string;
   locked?: boolean;
 }
 

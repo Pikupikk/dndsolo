@@ -15,7 +15,7 @@ const ENEMIES = Object.fromEntries(
 export type CombatPlayerAction =
   | { type: "attack"; attackRoll: number; damageRolls: number[] }
   | { type: "defend" }
-  | { type: "skill"; skill: "athletics" | "stealth" | "arcana"; checkRoll: number; damageRoll?: number }
+  | { type: "skill"; skill: "athletics" | "stealth" | "arcana"; checkRoll: number; damageRoll?: number; damageRolls?: number[] }
   | { type: "item"; itemId: string }
   | { type: "flee"; checkRoll: number };
 
@@ -227,9 +227,10 @@ export function performCombatAction(
       next = { ...state, itemDurability: durability, combat: { ...combat, turn: "enemy" } };
     } else {
       const die = weapon.die;
-      const first = clampRoll(action.damageRolls[0] ?? 1, die);
-      const second = critical ? clampRoll(action.damageRolls[1] ?? first, die) : 0;
-      const damage = Math.max(1, first + second + modifier(state.hero.stats[stat]) + weapon.bonus);
+      const rolledDamage = action.damageRolls.length
+        ? action.damageRolls.reduce((sum, value) => sum + clampRoll(value, die), 0)
+        : 1;
+      const damage = Math.max(1, rolledDamage + modifier(state.hero.stats[stat]) + weapon.bonus);
       const enemyHp = Math.max(0, combat.enemy.hp - damage);
       message = `${critical ? "Critical hit" : "Serangan mengenai"} (D20 ${natural}, total ${total}). ${combat.enemy.name} menerima ${damage} damage.`;
       next = {
@@ -249,7 +250,10 @@ export function performCombatAction(
     const total = natural + modifier(state.hero.stats[stat]) + (proficient ? proficiency(state.hero.level) : 0);
     const dc = 10 + Math.floor(combat.enemy.armorClass / 4);
     if (action.skill === "arcana" && total >= dc) {
-      const spellDamage = clampRoll(action.damageRoll ?? 1, 6) + modifier(state.hero.stats.int);
+      const rolledDamage = action.damageRolls?.length
+        ? action.damageRolls.reduce((sum, value) => sum + clampRoll(value, 6), 0)
+        : clampRoll(action.damageRoll ?? 1, 6);
+      const spellDamage = rolledDamage + modifier(state.hero.stats.int);
       const enemyHp = Math.max(0, combat.enemy.hp - Math.max(1, spellDamage));
       message = `Arcana berhasil (total ${total} vs DC ${dc}). Serangan sihir memberikan ${Math.max(1, spellDamage)} damage.`;
       next = { ...state, combat: { ...combat, enemy: { ...combat.enemy, hp: enemyHp }, turn: enemyHp <= 0 ? "player" : "enemy" } };

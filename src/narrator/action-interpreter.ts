@@ -1,5 +1,6 @@
 export type InterpretedAction =
   | { type: "travel"; targetLocationId: string }
+  | { type: "enter-place"; placeId: string }
   | { type: "eat" }
   | { type: "drink" }
   | { type: "sleep" }
@@ -11,6 +12,7 @@ export type InterpretedAction =
       skill: null;
     }
   | { type: "explore"; description?: string }
+  | { type: "free"; intent: string }
   | {
       type: "talk";
       targetId: string;
@@ -30,6 +32,9 @@ export interface ActionInterpreterContext {
   location: {
     id: string;
     name: string;
+    currentPlaceId: string | null;
+    currentPlaceName: string | null;
+    places: { id: string; name: string; kind: string; services: string[]; description: string }[];
     connectedLocations: {
       id: string;
       name: string;
@@ -77,27 +82,34 @@ JENIS AKSI:
 
 1. travel
 Gunakan jika pemain ingin berpindah lokasi.
-targetLocationId harus berasal dari connectedLocations.
+targetLocationId harus berasal dari daftar connectedLocations.
+Daftar ini mencakup semua lokasi yang dapat dicapai melalui rute
+yang sah, termasuk lokasi yang memerlukan transit.
 
-2. eat
+2. enter-place
+Gunakan saat pemain masuk, keluar, atau berpindah ke tempat spesifik
+yang terdaftar pada location.places. Untuk keluar ke jalan umum,
+gunakan placeId "city-street" jika tersedia. Jangan mengarang placeId.
+
+3. eat
 Gunakan jika pemain ingin membeli atau memakan makanan
 melalui layanan yang tersedia.
 
-3. drink
+4. drink
 Gunakan jika pemain ingin minum.
 
-4. sleep
+5. sleep
 Gunakan jika pemain ingin tidur atau beristirahat.
 
-5. use-item
+6. use-item
 Gunakan jika pemain ingin memakai barang dari inventory.
 itemId harus tersedia di inventory.
 
-6. explore
+7. explore
 Gunakan jika pemain ingin melihat, mengamati, atau
 menjelajahi lingkungan secara umum.
 
-7. talk
+8. talk
 Gunakan jika pemain ingin berbicara dengan NPC terdaftar.
 targetId harus cocok dengan NPC di npcs.
 targetName harus menggunakan nama NPC.
@@ -111,7 +123,7 @@ berarti talk kepada NPC penjaga kota jika tersedia.
 Jangan menolak target hanya karena pemain tidak menyebut
 nama NPC secara persis.
 
-8. interact
+9. interact
 Gunakan hanya untuk memeriksa, membaca, atau mencari objek.
 objectId harus cocok dengan objek di worldObjects.
 verb hanya boleh:
@@ -121,14 +133,24 @@ verb hanya boleh:
 
 skill harus selalu null.
 
-9. unknown
-Gunakan jika target tidak tersedia, ambigu, atau input
-bukan merupakan aksi permainan.
+10. free
+Gunakan untuk setiap tindakan/ucapan yang tidak membutuhkan aksi
+mekanis yang sudah tersedia. Contoh: menawarkan bantuan, bertanya,
+menjawab NPC, persuasi, intimidasi, ancaman, pencurian, menyerang,
+menyelidiki, berbohong, menyamar, menolong, atau tindakan kreatif.
+Isi intent dengan maksud pemain. Jangan mengubahnya menjadi pertanyaan
+balik yang tidak sesuai maksud pemain.
+
+11. unknown
+Hanya untuk input kosong atau benar-benar di luar permainan.
+Jika ragu, pilih free. Jangan menolak input in-game.
 
 ATURAN PENTING:
 - Jangan menciptakan NPC, objek, lokasi, atau ID baru.
 - Jangan menganggap NPC berada di lokasi jika tidak tercantum.
 - Jangan mengklaim aksi berhasil.
+- Jangan menolak input in-game karena tidak memiliki kategori khusus.
+- Gunakan free untuk aksi yang belum memiliki mekanik Engine.
 - Jangan memproses combat.
 - Jangan memproses pengambilan loot.
 - Jangan memproses transaksi dagang.
@@ -146,11 +168,17 @@ Interact:
 Explore:
 {"type":"explore","description":"Mengamati sekitar"}
 
+Free:
+{"type":"free","intent":"Maksud pemain dalam kalimat singkat"}
+
 Unknown:
 {"type":"unknown","reason":"Alasan singkat"}
 
 Travel:
 {"type":"travel","targetLocationId":"ID_LOKASI"}
+
+Enter or leave a specific place:
+{"type":"enter-place","placeId":"PLACE_ID"}
 
 Use item:
 {"type":"use-item","itemId":"ID_ITEM"}
@@ -194,6 +222,9 @@ export function isValidInterpretedAction(
     case "sleep":
       return true;
 
+    case "enter-place":
+      return typeof action.placeId === "string" && action.placeId.length > 0;
+
     case "use-item":
       return typeof action.itemId === "string" && action.itemId.length > 0;
 
@@ -210,6 +241,9 @@ export function isValidInterpretedAction(
         action.description === undefined ||
         typeof action.description === "string"
       );
+
+    case "free":
+      return typeof action.intent === "string" && action.intent.trim().length > 0;
 
     case "talk":
       return (
@@ -246,8 +280,15 @@ export function validateInterpretedAction(
           }
         : {
             valid: false,
-            message: "Lokasi tujuan tidak terhubung.",
+            message: "Lokasi tujuan tidak dapat dicapai dari sini melalui jaringan jalan.",
           };
+    }
+
+    case "enter-place": {
+      const place = context.location.places.find((item) => item.id === action.placeId);
+      return place
+        ? { valid: true, message: `Tempat tersedia: ${place.name}.` }
+        : { valid: false, message: "Tempat tersebut tidak tersedia di lokasi ini." };
     }
 
     case "use-item": {
@@ -313,6 +354,7 @@ export function validateInterpretedAction(
     case "drink":
     case "sleep":
     case "explore":
+    case "free":
       return {
         valid: true,
         message: "Aksi diterima untuk pemeriksaan lanjutan.",

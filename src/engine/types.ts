@@ -62,6 +62,7 @@ export interface ItemDefinition {
   stackable: boolean;
   slot?: EquipmentSlot | "ring";
   image?: string;
+  value?: number;
 }
 
 export type WorldObjectStatus =
@@ -105,7 +106,10 @@ export type GameEventType =
   | "wait"
   | "combat-start"
   | "combat-action"
-  | "combat-end";
+  | "combat-end"
+  | "purchase"
+  | "sale"
+  | "work";
 
 export type DiceCheckOutcome =
   | "success"
@@ -161,6 +165,8 @@ export interface GameState {
   gold: number;
   time: number;
   locationId: string;
+  /** Lokasi spesifik di dalam area besar, misalnya pasar atau kedai. */
+  currentPlaceId?: string | null;
   inventory: Item[];
   events: GameEvent[];
   worldObjects: WorldObject[];

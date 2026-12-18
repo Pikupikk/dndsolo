@@ -1,11 +1,12 @@
 import type { GameState } from "@/engine/types";
-import { getLocation } from "@/engine/travel";
+import { getLocation, reachableLocations } from "@/engine/travel";
 import {
   getNpcsAtLocation,
   getObjectsAtLocation,
   getSceneAtLocation,
 } from "@/engine/world-content";
 import type { NarratorContext } from "./types";
+import { getCurrentPlace, getPlacesAtLocation } from "@/engine/places";
 
 const RECENT_EVENT_LIMIT = 10;
 
@@ -14,16 +15,19 @@ export function buildNarratorContext(
   playerInput: string,
 ): NarratorContext {
   const currentLocation = getLocation(state.locationId);
-  const connectedLocations = currentLocation.links.map((id) => {
-    const location = getLocation(id);
-    return { id: location.id, name: location.name };
-  });
+  // Daftar tujuan mencakup lokasi yang dapat dicapai melalui satu atau
+  // beberapa lokasi transit. Engine tetap menghitung rute sebenarnya.
+  const connectedLocations = reachableLocations(state.locationId);
+  const currentPlace = getCurrentPlace(state);
 
   return {
     character: state.hero,
     location: {
       id: currentLocation.id,
       name: currentLocation.name,
+      currentPlaceId: currentPlace?.id ?? null,
+      currentPlaceName: currentPlace?.name ?? null,
+      places: getPlacesAtLocation(state.locationId),
       connectedLocations,
     },
     survival: state.survival,

@@ -31,6 +31,9 @@ export interface NarratorContext {
   location: {
     id: string;
     name: string;
+    currentPlaceId: string | null;
+    currentPlaceName: string | null;
+    places: { id: string; name: string; kind: string; services: string[]; description: string }[];
     connectedLocations: {
       id: string;
       name: string;

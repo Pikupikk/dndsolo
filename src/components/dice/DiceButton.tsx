@@ -24,6 +24,7 @@ export default function DiceButton() {
   const boxRef = useRef<DiceBoxInstance | null>(null);
   const initPromiseRef = useRef<Promise<DiceBoxInstance> | null>(null);
   const rollingRef = useRef(false);
+  const cleanupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState(false);
@@ -96,54 +97,69 @@ export default function DiceButton() {
   }, []);
 
   // ROLL DICE DIRECTLY WHEN SELECTED
-
+  // Kunci tetap aktif sampai dadu dibersihkan dan canvas disembunyikan.
   async function throwDice(sides: Sides) {
     const currentRequest = useDiceStore.getState().request;
-    if (currentRequest?.locked) return;
-    if (!boxRef.current || rollingRef.current) return;
+    if (currentRequest?.locked || !boxRef.current || rollingRef.current) return;
 
     rollingRef.current = true;
-
     setRolling(true);
     setOpen(false);
     setResult("");
 
-    try {
-      // Show full-screen dice canvas
-      boxRef.current.show();
-
-      // Throw actual 3D dice
-      const diceResults = await boxRef.current.roll(`1d${sides}`);
-
-      const value = diceResults?.[0]?.value;
-
-      // Kirim hasil asli animasi ke game engine
-      const current = useDiceStore.getState().request;
-
-      if (current && current.sides === sides && value !== undefined) {
-        current.run(value);
+    const finishRoll = () => {
+      if (cleanupTimerRef.current) {
+        clearTimeout(cleanupTimerRef.current);
+        cleanupTimerRef.current = null;
       }
 
-      if (value !== undefined) {
-        setResult(`${value}`);
+      boxRef.current?.clear();
+      boxRef.current?.hide();
+      rollingRef.current = false;
+      setRolling(false);
+    };
 
-        setTimeout(() => {
+    try {
+      boxRef.current.show();
+
+      const requestedCount = Math.max(1, currentRequest?.count ?? 1);
+      const diceResults = await boxRef.current.roll(`${requestedCount}d${sides}`);
+
+      const values = (diceResults ?? [])
+        .map((die) => die.value)
+        .filter((value): value is number => typeof value === "number");
+      const value = values.reduce((total, die) => total + die, 0);
+
+      // Pastikan request belum berubah selama animasi berlangsung.
+      const latestRequest = useDiceStore.getState().request;
+      if (
+        latestRequest &&
+        latestRequest.sides === sides &&
+        values.length > 0
+      ) {
+        latestRequest.run(value, values);
+      }
+
+      if (values.length > 0) {
+        setResult(
+          values.length > 1 ? `${values.join(" + ")} = ${value}` : `${value}`,
+        );
+
+        cleanupTimerRef.current = setTimeout(() => {
+          finishRoll();
           setResult("");
-
-          // Hapus dadu dan sembunyikan canvas
-          boxRef.current?.clear();
-          boxRef.current?.hide();
         }, 2000);
+      } else {
+        finishRoll();
       }
     } catch (error) {
       console.error("Dice roll error:", error);
       setResult("Lemparan gagal.");
 
-      boxRef.current?.clear();
-      boxRef.current?.hide();
-    } finally {
-      rollingRef.current = false;
-      setRolling(false);
+      cleanupTimerRef.current = setTimeout(() => {
+        finishRoll();
+        setResult("");
+      }, 1000);
     }
   }
 
@@ -177,7 +193,7 @@ export default function DiceButton() {
 
       {/* HASIL ROLL DI TENGAH LAYAR */}
 
-      {result && !rolling && (
+      {result && (
         <div className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center">
           <div className="rounded-lg backdrop-blur-sm">
             <p className="text-5xl font-bold text-white text-center">
@@ -196,7 +212,7 @@ export default function DiceButton() {
         {/* DICE OPTIONS */}
 
         {open && (
-          <div className="flex flex-col items-center gap-1.5">
+          <div className="flex flex-col items-center gap-2">
             {DICE.map((d) => {
               const isRequested = request?.sides === d;
               const isLocked = request !== null && request.sides !== d;

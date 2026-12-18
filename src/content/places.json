@@ -1,0 +1,54 @@
+[
+  {
+    "id": "city-street",
+    "locationId": "kota-ambar",
+    "name": "Jalan Utama Kota Ambar",
+    "kind": "street",
+    "services": [],
+    "description": "Jalan utama dan area umum Kota Ambar."
+  },
+  {
+    "id": "market",
+    "locationId": "kota-ambar",
+    "name": "Pasar Kota Ambar",
+    "kind": "market",
+    "services": [
+      "buy",
+      "sell"
+    ],
+    "description": "Area kios dan pedagang perlengkapan."
+  },
+  {
+    "id": "tavern",
+    "locationId": "kota-ambar",
+    "name": "Kedai Tanduk Patah",
+    "kind": "tavern",
+    "services": [
+      "food",
+      "drink",
+      "rumors"
+    ],
+    "description": "Kedai untuk makan, minum, dan mencari kabar."
+  },
+  {
+    "id": "inn",
+    "locationId": "kota-ambar",
+    "name": "Penginapan Lentera Senja",
+    "kind": "inn",
+    "services": [
+      "rest"
+    ],
+    "description": "Penginapan untuk menyewa kamar dan beristirahat."
+  },
+  {
+    "id": "blacksmith",
+    "locationId": "kota-ambar",
+    "name": "Bengkel Borin",
+    "kind": "blacksmith",
+    "services": [
+      "repair",
+      "upgrade"
+    ],
+    "description": "Bengkel pandai besi untuk memperbaiki dan meningkatkan perlengkapan."
+  }
+]

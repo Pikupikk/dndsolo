@@ -153,6 +153,9 @@ function buildInterpreterContext(
     location: {
       id: context.location.id,
       name: context.location.name,
+      currentPlaceId: context.location.currentPlaceId,
+      currentPlaceName: context.location.currentPlaceName,
+      places: context.location.places,
       connectedLocations: context.location.connectedLocations,
     },
 
@@ -214,7 +217,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (playerInput.length > 300) {
+    if (mode !== "narrate" && playerInput.length > 300) {
       return NextResponse.json(
         { error: "Aksi maksimal 300 karakter." },
         { status: 400 },
@@ -259,7 +262,25 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      return NextResponse.json(normalizedResult);
+      const allowedNpcNames = new Set(
+        context.npcs
+          .filter((npc) => npc.availability !== "unavailable")
+          .map((npc) => npc.name.trim().toLocaleLowerCase("id-ID")),
+      );
+
+      const safeSegments = normalizedResult.segments.filter((segment) => {
+        if (segment.type === "narrative") return true;
+        return allowedNpcNames.has(segment.speaker.trim().toLocaleLowerCase("id-ID"));
+      });
+
+      const safeResult = {
+        ...normalizedResult,
+        segments: safeSegments.length > 0
+          ? safeSegments
+          : [{ type: "narrative" as const, text: normalizedResult.narrative }],
+      };
+
+      return NextResponse.json(safeResult);
     }
 
     // MODE ACTION INTERPRETER
@@ -282,34 +303,39 @@ export async function POST(request: NextRequest) {
     try {
       parsedAction = JSON.parse(interpreterResult);
     } catch {
-      console.error("INVALID ACTION JSON:", interpreterResult);
-
-      return NextResponse.json(
-        {
-          error: "Format aksi dari Action Interpreter tidak valid.",
-        },
-        { status: 502 },
-      );
+      console.warn("Action Interpreter JSON invalid; forwarding raw player intent.");
+      parsedAction = { type: "free", intent: playerInput };
     }
 
     if (!isValidInterpretedAction(parsedAction)) {
-      console.error(
-        "INVALID ACTION INTERPRETER RESPONSE:",
-        JSON.stringify(parsedAction, null, 2),
-      );
-
-      return NextResponse.json(
-        {
-          error: "Aksi dari Action Interpreter gagal divalidasi.",
-        },
-        { status: 502 },
-      );
+      console.warn("Action Interpreter output invalid; forwarding raw player intent.");
+      parsedAction = { type: "free", intent: playerInput };
     }
 
-    const validation = validateInterpretedAction(
-      parsedAction,
+    if (
+      parsedAction &&
+      typeof parsedAction === "object" &&
+      (parsedAction as Record<string, unknown>).type === "talk"
+    ) {
+      const talk = parsedAction as Record<string, unknown>;
+      if (typeof talk.message !== "string" || !talk.message.trim()) {
+        talk.message = playerInput;
+      }
+    }
+
+    let validation = validateInterpretedAction(
+      parsedAction as Parameters<typeof validateInterpretedAction>[0],
       interpreterContext,
     );
+
+    if (!validation.valid) {
+      // Unknown/missing targets should not discard a player's attempt.
+      parsedAction = { type: "free", intent: playerInput };
+      validation = {
+        valid: true,
+        message: "Input bebas diteruskan ke Dungeon Master.",
+      };
+    }
 
     return NextResponse.json({
       outWorld: false,
