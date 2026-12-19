@@ -1,4 +1,5 @@
 import { modifier, rollStat, type Rng } from "./dice";
+import { initialResources } from "./class-abilities";
 import { createStarterInventory } from "./inventory";
 import type { GameState, HeroClass, Race, Stat } from "./types";
 import { OBJECTS } from "./world-content";
@@ -93,6 +94,7 @@ export function createGame(input: {
       xp: 0,
       hp,
       maxHp: hp,
+      resources: initialResources(input.heroClass),
       equipment: {
         head: null,
         neck: null,

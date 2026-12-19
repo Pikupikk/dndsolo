@@ -17,7 +17,8 @@
         "chance": 0.5,
         "quantity": 1
       }
-    ]
+    ],
+    "initiativeBonus": 2
   },
   {
     "id": "bandit-scout",
@@ -37,7 +38,8 @@
         "chance": 0.25,
         "quantity": 1
       }
-    ]
+    ],
+    "initiativeBonus": 1
   },
   {
     "id": "goblin-raider",
@@ -57,6 +59,7 @@
         "chance": 0.2,
         "quantity": 1
       }
-    ]
+    ],
+    "initiativeBonus": 2
   }
 ]

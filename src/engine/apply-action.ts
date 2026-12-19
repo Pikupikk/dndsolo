@@ -2,6 +2,10 @@ import { passTime, performDeathSave, waitForRecovery } from "./survival";
 import { findRoute, getLocation, hasServices } from "./travel";
 import { CONSUMABLE_EFFECTS, getItemDefinition, removeItem } from "./inventory";
 import { appendGameEvent } from "./event-log";
+import { startCombat } from "./combat";
+import { rollEncounter } from "./encounter";
+import type { Rng } from "./dice";
+import { describeRestRecovery, performSecondWind, restoreRest } from "./class-abilities";
 import {
   getNpcById,
   getObjectDefinition,
@@ -14,6 +18,7 @@ export type Action =
   | { type: "eat" }
   | { type: "drink" }
   | { type: "sleep" }
+  | { type: "second-wind"; roll: number }
   | { type: "use-item"; itemId: string }
   | { type: "death-save"; roll: number }
   | { type: "wait-recovery" }
@@ -37,6 +42,7 @@ function finish(
 export function applyAction(
   state: GameState,
   action: Action,
+  rng: Rng = Math.random,
 ): { state: GameState; message: string } {
   const status = state.status ?? "alive";
 
@@ -188,6 +194,7 @@ export function applyAction(
 
       let nextState = state;
       const traveled: string[] = [];
+      let encounterEnemyId: string | null = null;
 
       // Setiap ruas perjalanan memakan waktu dua jam. Survival tetap
       // berjalan dan perjalanan berhenti jika karakter tumbang di tengah rute.
@@ -204,6 +211,11 @@ export function applyAction(
           currentPlaceId: null,
         };
         traveled.push(getLocation(nextLocationId).name);
+
+        // Tiba di wilayah berbahaya bisa memicu encounter. Perjalanan berhenti
+        // di tempat itu dan combat dimulai oleh engine.
+        encounterEnemyId = rollEncounter(nextLocationId, rng);
+        if (encounterEnemyId) break;
       }
 
       if (traveled.length === 0) {
@@ -215,11 +227,27 @@ export function applyAction(
       }
 
       const target = getLocation(nextState.locationId);
-      const message = traveled.length === 1
-        ? `Setelah dua jam berjalan, kau tiba di ${target.name}.`
-        : `Kau menempuh rute melalui ${traveled.join(" → ")} dan tiba di ${target.name}. Total waktu perjalanan: ${traveled.length * 2} jam.`;
+      const destination = getLocation(action.to);
+      const interrupted = encounterEnemyId !== null && target.id !== destination.id;
+      const message = interrupted
+        ? `Perjalananmu menuju ${destination.name} terhenti di ${target.name} setelah ${traveled.length * 2} jam.`
+        : traveled.length === 1
+          ? `Setelah dua jam berjalan, kau tiba di ${target.name}.`
+          : `Kau menempuh rute melalui ${traveled.join(" → ")} dan tiba di ${target.name}. Total waktu perjalanan: ${traveled.length * 2} jam.`;
 
-      return finish(nextState, message, "travel");
+      const arrived = finish(nextState, message, "travel");
+
+      if (encounterEnemyId) {
+        const combat = startCombat(arrived.state, encounterEnemyId, rng);
+        if (combat.state.combat) {
+          return {
+            state: combat.state,
+            message: `${message} ${combat.message}`,
+          };
+        }
+      }
+
+      return arrived;
     }
 
     case "eat": {
@@ -338,6 +366,11 @@ export function applyAction(
       return finish(next, message, "use-item");
     }
 
+    case "second-wind": {
+      const wind = performSecondWind(state, action.roll);
+      return finish(wind.state, wind.message, wind.success ? "ability" : "action-rejected");
+    }
+
     case "sleep": {
       const next = passTime(state, 8);
       const hp = next.hero.hp > 0 ? next.hero.maxHp : 0;
@@ -352,7 +385,14 @@ export function applyAction(
 
       const message = `Kau terlelap selama delapan jam di ${getLocation(state.locationId).name}.`;
 
-      return finish(rested, message, "sleep");
+      const refreshed = restoreRest(rested);
+      const recovered = describeRestRecovery(rested, refreshed);
+
+      return finish(
+        refreshed,
+        recovered ? `${message} ${recovered}` : message,
+        "sleep",
+      );
     }
   }
 }

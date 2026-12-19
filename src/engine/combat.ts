@@ -2,6 +2,9 @@ import enemyData from "@/content/enemies.json";
 import { modifier, roll, type Rng } from "./dice";
 import { addItem, getItemDefinition, removeItem } from "./inventory";
 import { appendGameEvent } from "./event-log";
+import { getDurability, getHeroArmorClass, getWeaponStats } from "./equipment-stats";
+import { getResources, performSecondWind, spendSpellSlot } from "./class-abilities";
+import { applyLevelUps } from "./progression";
 import type { CombatEnemyState, CombatState, GameState, HeroClass, Stat } from "./types";
 
 type EnemyDefinition = Omit<CombatEnemyState, "hp" | "maxHp"> & {
@@ -17,6 +20,7 @@ export type CombatPlayerAction =
   | { type: "defend" }
   | { type: "skill"; skill: "athletics" | "stealth" | "arcana"; checkRoll: number; damageRoll?: number; damageRolls?: number[] }
   | { type: "item"; itemId: string }
+  | { type: "second-wind"; roll: number }
   | { type: "flee"; checkRoll: number };
 
 export interface CombatResult {
@@ -28,25 +32,24 @@ export interface CombatResult {
 const clampRoll = (value: number, sides: number) =>
   Number.isInteger(value) && value >= 1 && value <= sides ? value : 1;
 
-function weaponFor(state: GameState): { id: string | null; die: 4 | 6 | 8; bonus: number } {
-  const id = state.hero.equipment.mainHand;
-  const map: Record<string, { die: 4 | 6 | 8; bonus: number }> = {
-    "iron-sword": { die: 8, bonus: 0 },
-    "silvered-dagger": { die: 4, bonus: 0 },
-    dagger: { die: 4, bonus: 0 },
-    "rusty-knife": { die: 4, bonus: -1 },
-    "wooden-staff": { die: 6, bonus: 0 },
-  };
-  return { id: id ?? null, ...(id && map[id] ? map[id] : { die: 4 as const, bonus: 0 }) };
-}
-
-function heroAttackStat(state: GameState): Stat {
-  const weapon = weaponFor(state);
-  return weapon.id === "dagger" || weapon.id === "silvered-dagger" ? "dex" : "str";
-}
-
 function proficiency(level: number) {
   return level >= 5 ? 3 : 2;
+}
+
+const COMBAT_MINUTES = 10;
+const COMBAT_THIRST = 3;
+const COMBAT_HUNGER = 1;
+
+/** Biaya waktu dan survival satu pertarungan (tabel Survival di GDD). */
+function withCombatCost(state: GameState): GameState {
+  return {
+    ...state,
+    time: state.time + COMBAT_MINUTES,
+    survival: {
+      hunger: Math.min(100, state.survival.hunger + COMBAT_HUNGER),
+      thirst: Math.min(100, state.survival.thirst + COMBAT_THIRST),
+    },
+  };
 }
 
 function withCombatEvent(state: GameState, message: string): GameState {
@@ -54,20 +57,22 @@ function withCombatEvent(state: GameState, message: string): GameState {
 }
 
 function finishCombat(state: GameState, message: string, won: boolean): CombatResult {
-  const endedState = {
+  const endedState = withCombatCost({
     ...state,
     combat: null,
     hero: won
       ? { ...state.hero, xp: state.hero.xp + (state.combat?.enemy.xp ?? 0) }
       : state.hero,
-  };
+  });
+  const logged = appendGameEvent(
+    appendGameEvent(endedState, "combat-end", message),
+    won ? "combat-action" : "combat-end",
+    won ? `Mendapat ${state.combat?.enemy.xp ?? 0} XP dari pertarungan.` : message,
+  );
+  const leveled = won ? applyLevelUps(logged) : { state: logged, messages: [] };
   return {
-    state: appendGameEvent(
-      appendGameEvent(endedState, "combat-end", message),
-      won ? "combat-action" : "combat-end",
-      won ? `Mendapat ${state.combat?.enemy.xp ?? 0} XP dari pertarungan.` : message,
-    ),
-    message,
+    state: leveled.state,
+    message: [message, ...leveled.messages].join(" "),
     ended: true,
   };
 }
@@ -107,7 +112,7 @@ function enemyTurn(state: GameState, rng: Rng): CombatResult {
 
   const natural = roll(20, rng);
   const total = natural + combat.enemy.attackBonus;
-  const heroAC = 10 + modifier(state.hero.stats.dex) + (combat.playerDefending ? 2 : 0);
+  const heroAC = getHeroArmorClass(state, combat.playerDefending);
   const hit = natural === 20 || (natural !== 1 && total >= heroAC);
   const damage = hit
     ? (natural === 20 ? 2 : 1) * roll(combat.enemy.damageDie, rng) + combat.enemy.damageBonus
@@ -146,7 +151,11 @@ function enemyTurn(state: GameState, rng: Rng): CombatResult {
   return { state: next, message, ended: false };
 }
 
-export function startCombat(state: GameState, enemyId: string): CombatResult {
+export function startCombat(
+  state: GameState,
+  enemyId: string,
+  rng: Rng = Math.random,
+): CombatResult {
   if ((state.status ?? "alive") !== "alive" || state.hero.hp <= 0) {
     return { state, message: "Karakter tidak dalam kondisi untuk bertarung.", ended: true };
   }
@@ -167,23 +176,84 @@ export function startCombat(state: GameState, enemyId: string): CombatResult {
     goldMin: definition.goldMin,
     goldMax: definition.goldMax,
     loot: definition.loot,
+    initiativeBonus: definition.initiativeBonus ?? 0,
   };
+  // Musuh dilempar server; pemain menekan d20 sendiri (rollInitiative).
+  const enemyInitiative = roll(20, rng) + (enemy.initiativeBonus ?? 0);
   const next: GameState = {
     ...state,
     combat: {
       enemy,
       round: 1,
-      turn: "player",
+      turn: "initiative",
+      enemyInitiative,
       playerDefending: false,
       enemyStunned: false,
       status: "active",
     },
   };
-  const message = `${enemy.name} menghadangmu. Pertarungan dimulai! Giliranmu.`;
+  const message = `${enemy.name} menghadangmu. Pertarungan dimulai! Lempar d20 untuk inisiatif.`;
   return {
     state: appendGameEvent(next, "combat-start", message),
     message,
     ended: false,
+  };
+}
+
+/**
+ * Inisiatif: d20 pemain + modifier DEX melawan lemparan musuh.
+ * Seri dimenangkan pemain. Bila musuh lebih cepat, musuh langsung menyerang
+ * sekali sebelum pemain mendapat giliran.
+ */
+export function rollInitiative(
+  state: GameState,
+  naturalRoll: number,
+  rng: Rng = Math.random,
+): CombatResult {
+  const combat = state.combat;
+  if (!combat || combat.status !== "active") {
+    return { state, message: "Tidak ada pertarungan aktif.", ended: true };
+  }
+  if (combat.turn !== "initiative") {
+    return { state, message: "Inisiatif sudah ditentukan.", ended: false };
+  }
+
+  const natural = clampRoll(naturalRoll, 20);
+  const dexMod = modifier(state.hero.stats.dex);
+  const playerTotal = natural + dexMod;
+  const enemyTotal = combat.enemyInitiative ?? 0;
+  const playerFirst = playerTotal >= enemyTotal;
+  const signed = dexMod >= 0 ? `+${dexMod}` : `${dexMod}`;
+
+  const message =
+    `Inisiatif: D20 ${natural} ${signed} = ${playerTotal}, ${combat.enemy.name} ${enemyTotal}. ` +
+    (playerFirst
+      ? "Kau bergerak lebih dulu."
+      : `${combat.enemy.name} bergerak lebih dulu.`);
+
+  const decided = withCombatEvent(
+    {
+      ...state,
+      combat: { ...combat, turn: playerFirst ? "player" : "enemy" },
+    },
+    message,
+  );
+
+  if (playerFirst) return { state: decided, message, ended: false };
+
+  const enemyResult = enemyTurn(decided, rng);
+  // Serangan pembuka musuh tidak dihitung sebagai satu ronde penuh.
+  const settled =
+    enemyResult.state.combat
+      ? {
+          ...enemyResult.state,
+          combat: { ...enemyResult.state.combat, round: combat.round },
+        }
+      : enemyResult.state;
+  return {
+    state: settled,
+    message: `${message} ${enemyResult.message}`,
+    ended: enemyResult.ended,
   };
 }
 
@@ -195,6 +265,9 @@ export function performCombatAction(
   const combat = state.combat;
   if (!combat || combat.status !== "active") {
     return { state, message: "Tidak ada pertarungan aktif.", ended: true };
+  }
+  if (combat.turn === "initiative") {
+    return { state, message: "Lempar inisiatif terlebih dahulu.", ended: false };
   }
   if (combat.turn !== "player") {
     return { state, message: "Belum giliranmu.", ended: false };
@@ -210,23 +283,32 @@ export function performCombatAction(
     next = { ...state, combat: { ...combat, playerDefending: true, turn: "enemy" } };
     message = "Kau mengambil posisi bertahan. AC meningkat 2 sampai serangan musuh berikutnya.";
   } else if (action.type === "attack") {
-    const weapon = weaponFor(state);
-    const stat = heroAttackStat(state);
+    const weapon = getWeaponStats(state);
+    const stat = weapon.attackStat;
     const natural = clampRoll(action.attackRoll, 20);
     const attackBonus = modifier(state.hero.stats[stat]) + proficiency(state.hero.level) + weapon.bonus;
     const total = natural + attackBonus;
     const critical = natural === 20;
     const hit = critical || (natural !== 1 && total >= combat.enemy.armorClass);
-    let durability = { ...(state.itemDurability ?? {}) };
-    if (weapon.id) durability[weapon.id] = Math.max(0, (durability[weapon.id] ?? 20) - (natural === 1 ? 2 : 1));
+    const durability = { ...(state.itemDurability ?? {}) };
+    let breakNote = "";
+    if (weapon.id && !weapon.broken) {
+      durability[weapon.id] = Math.max(0, getDurability(state, weapon.id) - (natural === 1 ? 2 : 1));
+      if (durability[weapon.id] === 0) {
+        breakNote = " Senjatamu rusak dan tak bisa dipakai sampai diperbaiki.";
+      }
+    }
+    const brokenPrefix = weapon.broken
+      ? "Senjatamu rusak, kau bertarung dengan tangan kosong. "
+      : "";
 
     if (!hit) {
       message = natural === 1
-        ? `Serangan gagal kritis (D20 ${natural}). Senjatamu kehilangan 2 durability.`
+        ? `Serangan gagal kritis (D20 ${natural}).${weapon.id && !weapon.broken ? " Senjatamu kehilangan 2 durability." : ""}`
         : `Serangan meleset (D20 ${natural}, total ${total}) melawan AC ${combat.enemy.armorClass}.`;
       next = { ...state, itemDurability: durability, combat: { ...combat, turn: "enemy" } };
     } else {
-      const die = weapon.die;
+      const die = weapon.damageDie;
       const rolledDamage = action.damageRolls.length
         ? action.damageRolls.reduce((sum, value) => sum + clampRoll(value, die), 0)
         : 1;
@@ -238,9 +320,22 @@ export function performCombatAction(
         itemDurability: durability,
         combat: { ...combat, enemy: { ...combat.enemy, hp: enemyHp }, turn: enemyHp <= 0 ? "player" : "enemy" },
       };
-      if (enemyHp <= 0) return rewardEnemy(next, rng);
+      if (enemyHp <= 0) {
+        const won = rewardEnemy(next, rng);
+        return { ...won, message: won.message + breakNote };
+      }
     }
+    message = brokenPrefix + message + breakNote;
   } else if (action.type === "skill") {
+    // Arcana adalah sihir: memakai 1 jatah spell setiap dicoba.
+    let working = state;
+    if (action.skill === "arcana") {
+      const spent = spendSpellSlot(state);
+      if (!spent) {
+        return { state, message: "Jatah spell habis. Tidurlah untuk memulihkannya.", ended: false };
+      }
+      working = spent;
+    }
     const skillStat: Record<typeof action.skill, Stat> = { athletics: "str", stealth: "dex", arcana: "int" };
     const stat = skillStat[action.skill];
     const natural = clampRoll(action.checkRoll, 20);
@@ -256,14 +351,17 @@ export function performCombatAction(
       const spellDamage = rolledDamage + modifier(state.hero.stats.int);
       const enemyHp = Math.max(0, combat.enemy.hp - Math.max(1, spellDamage));
       message = `Arcana berhasil (total ${total} vs DC ${dc}). Serangan sihir memberikan ${Math.max(1, spellDamage)} damage.`;
-      next = { ...state, combat: { ...combat, enemy: { ...combat.enemy, hp: enemyHp }, turn: enemyHp <= 0 ? "player" : "enemy" } };
+      next = { ...working, combat: { ...combat, enemy: { ...combat.enemy, hp: enemyHp }, turn: enemyHp <= 0 ? "player" : "enemy" } };
       if (enemyHp <= 0) return rewardEnemy(next, rng);
     } else if (total >= dc) {
       message = `${action.skill} berhasil (total ${total} vs DC ${dc}). ${combat.enemy.name} kehilangan giliran berikutnya.`;
-      next = { ...state, combat: { ...combat, enemyStunned: true, turn: "enemy" } };
+      next = { ...working, combat: { ...combat, enemyStunned: true, turn: "enemy" } };
     } else {
       message = `${action.skill} gagal (total ${total} vs DC ${dc}).`;
-      next = { ...state, combat: { ...combat, turn: "enemy" } };
+      next = { ...working, combat: { ...combat, turn: "enemy" } };
+    }
+    if (action.skill === "arcana") {
+      message += ` Jatah spell tersisa: ${getResources(working).spellSlots}.`;
     }
   } else if (action.type === "item") {
     const definition = getItemDefinition(action.itemId);
@@ -278,12 +376,17 @@ export function performCombatAction(
     const healed = Math.min(state.hero.maxHp, state.hero.hp + amount);
     next = { ...state, inventory, hero: { ...state.hero, hp: healed }, combat: { ...combat, turn: "enemy" } };
     message = `${definition?.name ?? action.itemId} digunakan. HP pulih ${healed - state.hero.hp}.`;
+  } else if (action.type === "second-wind") {
+    const wind = performSecondWind(state, action.roll);
+    if (!wind.success) return { state, message: wind.message, ended: false };
+    next = { ...wind.state, combat: { ...combat, turn: "enemy" } };
+    message = wind.message;
   } else {
     const natural = clampRoll(action.checkRoll, 20);
     const total = natural + modifier(state.hero.stats.dex) + (state.hero.heroClass === "rogue" ? proficiency(state.hero.level) : 0);
     const dc = 12 + combat.enemy.attackBonus;
     if (total >= dc) {
-      const nextState = { ...state, combat: null };
+      const nextState = withCombatCost({ ...state, combat: null });
       return { state: appendGameEvent(nextState, "combat-end", `Kau berhasil melarikan diri dari ${combat.enemy.name}.`), message: `Kau berhasil melarikan diri dari ${combat.enemy.name}.`, ended: true };
     }
     message = `Gagal melarikan diri (total ${total} vs DC ${dc}).`;

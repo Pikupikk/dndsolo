@@ -91,3 +91,27 @@ export function isValidGuardResult(value: string): boolean {
 
   return normalized === "IN_WORLD" || normalized === "OUT_WORLD";
 }
+
+export type GuardLabel = "IN_WORLD" | "OUT_WORLD";
+
+/** Jawaban siap pakai untuk input di luar game. Tidak memanggil AI. */
+const OUT_WORLD_REPLIES = [
+  "Orang-orang di sekitarmu saling pandang dengan bingung. Kata-kata itu terdengar asing di Lembah Ambar, dan tak seorang pun tahu cara menjawabnya.",
+  'Seorang pengembara tua mengernyit dan menggaruk janggutnya. "Hek? Aku cuma paham soal jalan, cuaca, dan harga sup. Bicaralah yang jelas, Nak."',
+  "Angin berdesir melewati jalan setapak. Apa pun maksud ucapanmu, dunia ini tidak punya jawabannya, dan petualanganmu menunggu untuk dilanjutkan.",
+  "Tak ada yang menanggapi. Ucapanmu menggantung di udara dan perlahan hilang, seolah bukan milik dunia ini.",
+];
+
+export function getOutWorldReply(): string {
+  return OUT_WORLD_REPLIES[
+    Math.floor(Math.random() * OUT_WORLD_REPLIES.length)
+  ];
+}
+
+/**
+ * Menormalkan keluaran penyaring. Keluaran apa pun selain IN_WORLD
+ * dianggap OUT_WORLD (gagal-aman).
+ */
+export function parseGuardResult(value: string): GuardLabel {
+  return value.trim() === "IN_WORLD" ? "IN_WORLD" : "OUT_WORLD";
+}

@@ -136,7 +136,7 @@ export function addItemToGame(
 }
 
 export function equipItem(state: GameState, itemId: string): GameState {
-  if (!canManageInventory(state)) return state;
+  if (!canManageInventory(state) || state.combat) return state;
 
   const definition = getItemDefinition(itemId);
   let slot = definition?.slot;
@@ -185,7 +185,7 @@ export function equipItem(state: GameState, itemId: string): GameState {
 }
 
 export function unequipItem(state: GameState, slot: EquipmentSlot): GameState {
-  if (!canManageInventory(state)) return state;
+  if (!canManageInventory(state) || state.combat) return state;
 
   const currentEquipment = normalizeEquipment(state.hero.equipment);
   const itemId = currentEquipment[slot];

@@ -4,7 +4,19 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { applyAction, type Action } from "@/engine/apply-action";
 import { appendGameEvent } from "@/engine/event-log";
-import { performCombatAction, type CombatPlayerAction } from "@/engine/combat";
+import {
+  performCombatAction,
+  rollInitiative,
+  type CombatPlayerAction,
+} from "@/engine/combat";
+import {
+  DEFAULT_MAX_DURABILITY,
+  getDurability,
+  getHeroArmorClass,
+  getWeaponStats,
+} from "@/engine/equipment-stats";
+import { getResources, maxSpellSlots } from "@/engine/class-abilities";
+import { xpProgress } from "@/engine/progression";
 import { CLASSES, RACES } from "@/engine/character";
 import { modifier } from "@/engine/dice";
 import { clock, warnings } from "@/engine/survival";
@@ -13,13 +25,19 @@ import { buildNarratorContext } from "@/narrator/context-builder";
 import type { NarratorChoice, NarratorResponse } from "@/narrator/types";
 import { localSave } from "@/storage/local";
 import { useGameStore } from "@/store/game-store";
-import { equipItem, getItemDefinition, normalizeEquipment, unequipItem } from "@/engine/inventory";
+import {
+  equipItem,
+  getItemDefinition,
+  normalizeEquipment,
+  unequipItem,
+} from "@/engine/inventory";
 import type { EquipmentSlot, ItemCategory } from "@/engine/types";
 import { storySave } from "@/storage/story";
 import type { InterpretedAction } from "@/narrator/action-interpreter";
 import { useDiceStore } from "@/store/dice-store";
 import { buyItem, getShopStock, sellItem, workInTown } from "@/engine/economy";
 import { enterPlace, getCurrentPlace } from "@/engine/places";
+import { quickInterpretAction } from "@/narrator/quick-actions";
 
 type Tab = "cerita" | "map" | "tas" | "hero";
 
@@ -60,6 +78,24 @@ const equipmentSlots: { id: EquipmentSlot; label: string }[] = [
   { id: "ring2", label: "Ring 2" },
 ];
 
+const AFTER_COMBAT_CHOICES: NarratorChoice[] = [
+  {
+    id: "after_combat_look",
+    label: "Mengamati sekeliling",
+    intent: "Aku mengamati sekelilingku setelah pertarungan.",
+  },
+  {
+    id: "after_combat_check",
+    label: "Memeriksa luka dan perlengkapan",
+    intent: "Aku memeriksa lukaku dan perlengkapanku.",
+  },
+  {
+    id: "after_combat_rest",
+    label: "Mengatur napas sejenak",
+    intent: "Aku mengatur napas dan beristirahat sejenak.",
+  },
+];
+
 const tabs: { id: Tab; label: string; icon: string }[] = [
   { id: "cerita", label: "Cerita", icon: "▤" },
   { id: "map", label: "Map", icon: "▦" },
@@ -74,19 +110,37 @@ async function requestNarrator(
   let retries = 0;
 
   while (true) {
-    const response = await fetch("/api/narrator", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    let response: Response;
+
+    try {
+      response = await fetch("/api/narrator", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    } catch (networkError) {
+      // Jaringan putus: coba lagi beberapa kali sebelum menyerah.
+      if (retries >= maxRetries) throw networkError;
+      retries += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000 * retries));
+      continue;
+    }
 
     const data = (await response.json().catch(() => ({}))) as Record<
       string,
       unknown
     >;
 
-    if (response.status !== 429 || retries >= maxRetries) {
+    const retryable = response.status === 429 || response.status >= 500;
+
+    if (!retryable || retries >= maxRetries) {
       return { response, data };
+    }
+
+    if (response.status >= 500) {
+      retries += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2000 * retries));
+      continue;
     }
 
     const headerRetry = Number(response.headers.get("Retry-After"));
@@ -320,15 +374,26 @@ export default function PlayPage() {
     });
   }, [log, narratorChoices, storyLoaded]);
 
-  function saveCombatResult(result: { state: typeof game; message: string; ended: boolean }) {
+  function saveCombatResult(result: {
+    state: typeof game;
+    message: string;
+    ended: boolean;
+  }) {
     if (!result.state) return;
     setGame(result.state);
     localSave.save(result.state);
     setLog([result.message]);
-    setNarratorChoices([]);
-    if (result.ended || !result.state.combat) setDiceRequest(null);
+    // Setelah combat selesai dan karakter masih hidup, beri pilihan lanjutan
+    // supaya pemain tidak buntu tanpa panggilan AI.
+    const aliveAfterCombat =
+      !result.state.combat &&
+      (result.state.status ?? "alive") === "alive" &&
+      result.state.hero.hp > 0;
+    setNarratorChoices(aliveAfterCombat ? AFTER_COMBAT_CHOICES : []);
+    // Permintaan dadu sudah terpakai; kalau dibiarkan, lemparan berikutnya
+    // akan menjalankan ulang aksi lama dengan state yang sudah basi.
+    setDiceRequest(null);
   }
-
 
   function runCombatAction(action: CombatPlayerAction) {
     if (!game || !game.combat || sending) return;
@@ -354,15 +419,41 @@ export default function PlayPage() {
     });
   }
 
+  function requestInitiativeRoll() {
+    if (!game?.combat || game.combat.turn !== "initiative") return;
+    requestCombatRoll("Initiative", 20, (natural) => {
+      saveCombatResult(rollInitiative(game, natural));
+    });
+  }
+
+  function requestSecondWindRoll() {
+    if (!game) return;
+    if (game.combat) {
+      if (game.combat.turn !== "player") return;
+      requestCombatRoll("Second Wind", 10, (roll) => {
+        runCombatAction({ type: "second-wind", roll });
+      });
+      return;
+    }
+    setDiceRequest({
+      label: "Second Wind",
+      sides: 10,
+      locked: false,
+      run: (value: number) => {
+        const result = applyAction(game, { type: "second-wind", roll: value });
+        setGame(result.state);
+        localSave.save(result.state);
+        setLog([result.message]);
+        setDiceRequest(null);
+        return result.message;
+      },
+    });
+  }
+
   function requestAttackRoll() {
     if (!game?.combat) return;
     requestCombatRoll("Attack Roll", 20, (attackRoll) => {
-      const weaponId = game.hero.equipment.mainHand;
-      const damageDie: 4 | 6 | 8 = weaponId === "iron-sword"
-        ? 8
-        : weaponId === "wooden-staff"
-          ? 6
-          : 4;
+      const damageDie = getWeaponStats(game).damageDie;
       const critical = attackRoll === 20;
       requestCombatRoll(
         critical ? "Critical Damage Roll" : "Damage Roll",
@@ -419,27 +510,38 @@ export default function PlayPage() {
       // TAHAP 1: ACTION INTERPRETER
       const context = buildNarratorContext(game, text);
 
-      const interpreterRequest = await requestNarrator({ context });
-      const response = interpreterRequest.response;
-      const data = interpreterRequest.data;
+      // Jalur cepat tanpa AI untuk perintah sederhana (hemat limit Groq).
+      const quickAction = quickInterpretAction(text, context);
 
-      if (!response.ok) {
-        throw new Error("INTERPRETER_FAILED");
+      let action: InterpretedAction;
+      let validation: { valid: boolean; message: string };
+
+      if (quickAction) {
+        action = quickAction;
+        validation = { valid: true, message: "" };
+      } else {
+        const interpreterRequest = await requestNarrator({ context });
+        const response = interpreterRequest.response;
+        const data = interpreterRequest.data;
+
+        if (!response.ok) {
+          throw new Error("INTERPRETER_FAILED");
+        }
+
+        if (data.outWorld) {
+          const result = data.response as NarratorResponse;
+
+          setLog([result.narrative]);
+          setNarratorChoices(result.choices);
+          return;
+        }
+
+        action = data.action as InterpretedAction;
+        validation = data.validation as {
+          valid: boolean;
+          message: string;
+        };
       }
-
-      if (data.outWorld) {
-        const result = data.response as NarratorResponse;
-
-        setLog([result.narrative]);
-        setNarratorChoices(result.choices);
-        return;
-      }
-
-      const action = data.action as InterpretedAction;
-      const validation = data.validation as {
-        valid: boolean;
-        message: string;
-      };
 
       if (!validation.valid) {
         setLog([validation.message]);
@@ -524,11 +626,23 @@ export default function PlayPage() {
         setGame(nextState);
         localSave.save(nextState);
         setLog([engineResult.message]);
+
+        // Engine memulai combat (misalnya encounter saat perjalanan).
+        // Narator tidak dipanggil: fakta combat dipegang engine, dan
+        // panel combat mengambil alih sampai pertarungan selesai.
+        if (nextState.combat) {
+          setNarratorChoices([]);
+          return;
+        }
       }
 
       // Simpan maksud bebas pemain sebagai event agar Dungeon Master
       // dan NPC dapat menjaga kesinambungan interaksi pada giliran berikutnya.
-      if (action.type === "free" || action.type === "unknown" || action.type === "explore") {
+      if (
+        action.type === "free" ||
+        action.type === "unknown" ||
+        action.type === "explore"
+      ) {
         nextState = appendGameEvent(
           nextState,
           "interaction",
@@ -567,7 +681,9 @@ export default function PlayPage() {
         }
       }
 
-      if (narratorResult.segments.some((segment) => segment.type === "dialogue")) {
+      if (
+        narratorResult.segments.some((segment) => segment.type === "dialogue")
+      ) {
         setGame(nextState);
         localSave.save(nextState);
       }
@@ -586,9 +702,9 @@ export default function PlayPage() {
       setNarratorChoices(narratorResult.choices);
     } catch (error) {
       console.error("Game action error:", error);
-      setNarratorChoices([]);
+      // Pilihan sebelumnya dibiarkan agar pemain tidak buntu.
       setLog([
-        "Dungeon Master sedang mengalami gangguan. Aksimu belum dapat dilanjutkan. Silakan coba lagi sebentar.",
+        "Dungeon Master sedang mengalami gangguan (koneksi atau AI sedang penuh). Tunggu sekitar satu menit, lalu kirim aksimu sekali lagi.",
       ]);
     } finally {
       actionLockRef.current = false;
@@ -667,6 +783,11 @@ export default function PlayPage() {
   }
 
   const { hero, survival } = game;
+  const resources = getResources(game);
+  const maxSlots = maxSpellSlots(hero.heroClass, hero.level);
+  const progress = xpProgress(game);
+  const weapon = getWeaponStats(game);
+  const weaponName = weapon.id ? (getItemDefinition(weapon.id)?.name ?? weapon.id) : null;
   const characterStatus = game.status ?? (hero.hp <= 0 ? "dying" : "alive");
 
   const deathSaving = game.deathSaving ?? {
@@ -715,7 +836,10 @@ export default function PlayPage() {
     addLog(result.message);
   }
 
-  function handleEconomyResult(result: { state: typeof game; message: string }) {
+  function handleEconomyResult(result: {
+    state: typeof game;
+    message: string;
+  }) {
     if (!result.state) return;
     setGame(result.state);
     localSave.save(result.state);
@@ -738,6 +862,11 @@ export default function PlayPage() {
   }
 
   function handleEquip(itemId: string) {
+    if (game?.combat) {
+      showToast("Tidak bisa berganti perlengkapan saat bertarung.");
+      return;
+    }
+
     const safeGame = {
       ...game!,
       hero: {
@@ -753,6 +882,11 @@ export default function PlayPage() {
   }
 
   function handleUnequip(slot: EquipmentSlot) {
+    if (game?.combat) {
+      showToast("Tidak bisa berganti perlengkapan saat bertarung.");
+      return;
+    }
+
     const safeGame = {
       ...game!,
       hero: {
@@ -844,7 +978,7 @@ export default function PlayPage() {
                     <div className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-700 border-t-amber-400" />
                     <div>
                       <p className="text-sm text-amber-400">
-                        Dungeon Master sedang berpikir...
+                        Dungeon Master sedang menyusun cerita...
                       </p>
                       <p className="mt-1 text-xs text-zinc-500">
                         Petualanganmu akan segera berlanjut.
@@ -867,94 +1001,231 @@ export default function PlayPage() {
               <section className="space-y-4 border-b border-zinc-800 py-5">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-xs uppercase tracking-wide text-red-400">Combat</p>
-                    <h3 className="font-semibold text-zinc-100">{game.combat.enemy.name}</h3>
-                    <p className="text-xs text-zinc-400">Round {game.combat.round} · AC {game.combat.enemy.armorClass}</p>
+                    <p className="text-xs uppercase tracking-wide text-red-400">
+                      Combat
+                    </p>
+                    <h3 className="font-semibold text-zinc-100">
+                      {game.combat.enemy.name}
+                    </h3>
+                    <p className="text-xs text-zinc-400">
+                      Round {game.combat.round} · AC musuh{" "}
+                      {game.combat.enemy.armorClass} · AC-mu{" "}
+                      {getHeroArmorClass(game, game.combat.playerDefending)}
+                    </p>
                   </div>
                   <p className="text-sm font-semibold text-red-300">
                     HP {game.combat.enemy.hp}/{game.combat.enemy.maxHp}
                   </p>
                 </div>
                 <div className="h-2 overflow-hidden rounded bg-zinc-800">
-                  <div className="h-full bg-red-600" style={{ width: `${Math.max(0, (game.combat.enemy.hp / game.combat.enemy.maxHp) * 100)}%` }} />
+                  <div
+                    className="h-full bg-red-600"
+                    style={{
+                      width: `${Math.max(0, (game.combat.enemy.hp / game.combat.enemy.maxHp) * 100)}%`,
+                    }}
+                  />
                 </div>
                 <p className="text-xs text-zinc-400">
-                  {game.combat.turn === "player" ? "Giliranmu." : "Giliran musuh."}
+                  {game.combat.turn === "initiative"
+                    ? "Lempar d20 untuk menentukan siapa bergerak lebih dulu."
+                    : game.combat.turn === "player"
+                      ? "Giliranmu."
+                      : "Giliran musuh."}
                   {game.combat.playerDefending ? " Posisi bertahan aktif." : ""}
                   {game.combat.enemyStunned ? " Musuh terkena stun." : ""}
                 </p>
+                {weaponName && (
+                  <p
+                    className={`text-xs ${weapon.broken ? "text-red-400" : "text-zinc-500"}`}
+                  >
+                    {weaponName}:{" "}
+                    {weapon.broken
+                      ? "rusak (bertarung tangan kosong)"
+                      : `${getDurability(game, weapon.id!)}/${DEFAULT_MAX_DURABILITY}`}
+                  </p>
+                )}
+                {game.combat.turn === "initiative" && (
+                  <button
+                    type="button"
+                    onClick={requestInitiativeRoll}
+                    className={button}
+                  >
+                    Lempar Inisiatif (d20)
+                  </button>
+                )}
                 {game.combat.turn === "player" && (
                   <div className="grid grid-cols-2 gap-2">
-                    <button type="button" onClick={requestAttackRoll} className={button}>Attack</button>
-                    <button type="button" onClick={() => runCombatAction({ type: "defend" })} className={button}>Defend</button>
-                    <button type="button" onClick={() => requestSkillRoll(game.hero.heroClass === "fighter" ? "athletics" : game.hero.heroClass === "rogue" ? "stealth" : "arcana")} className={button}>
-                      Skill ({game.hero.heroClass === "fighter" ? "Athletics" : game.hero.heroClass === "rogue" ? "Stealth" : "Arcana"})
+                    <button
+                      type="button"
+                      onClick={requestAttackRoll}
+                      className={button}
+                    >
+                      Attack
                     </button>
-                    <button type="button" onClick={requestFleeRoll} className={button}>Flee</button>
-                  </div>
-                )}
-                {game.combat.turn === "player" && game.inventory.some((entry) => {
-                  const definition = getItemDefinition(entry.id);
-                  return entry.qty > 0 && definition?.use?.kind === "restore_hp" && game.hero.hp < game.hero.maxHp;
-                }) && (
-                  <div className="space-y-2">
-                    <p className="text-xs font-semibold text-zinc-400">Item pemulihan</p>
-                    {game.inventory.filter((entry) => {
-                      const definition = getItemDefinition(entry.id);
-                      return entry.qty > 0 && definition?.use?.kind === "restore_hp" && game.hero.hp < game.hero.maxHp;
-                    }).map((entry) => (
-                      <button key={entry.id} type="button" onClick={() => runCombatAction({ type: "item", itemId: entry.id })} className={`${button} w-full`}>
-                        Gunakan {getItemDefinition(entry.id)?.name ?? entry.id} ×{entry.qty}
+                    <button
+                      type="button"
+                      onClick={() => runCombatAction({ type: "defend" })}
+                      className={button}
+                    >
+                      Defend
+                    </button>
+                    <button
+                      type="button"
+                      disabled={hero.heroClass === "mage" && resources.spellSlots <= 0}
+                      onClick={() =>
+                        requestSkillRoll(
+                          game.hero.heroClass === "fighter"
+                            ? "athletics"
+                            : game.hero.heroClass === "rogue"
+                              ? "stealth"
+                              : "arcana",
+                        )
+                      }
+                      className={`${button} disabled:opacity-40`}
+                    >
+                      Skill (
+                      {game.hero.heroClass === "fighter"
+                        ? "Athletics"
+                        : game.hero.heroClass === "rogue"
+                          ? "Stealth"
+                          : `Arcana · ${resources.spellSlots}/${maxSlots}`}
+                      )
+                    </button>
+                    <button
+                      type="button"
+                      onClick={requestFleeRoll}
+                      className={button}
+                    >
+                      Flee
+                    </button>
+                    {hero.heroClass === "fighter" && (
+                      <button
+                        type="button"
+                        disabled={
+                          !resources.secondWindAvailable ||
+                          hero.hp >= hero.maxHp
+                        }
+                        onClick={requestSecondWindRoll}
+                        className={`${button} disabled:opacity-40`}
+                      >
+                        Second Wind (d10)
                       </button>
-                    ))}
+                    )}
                   </div>
                 )}
-                <p className="text-xs text-amber-400">Gunakan tombol dadu di kanan bawah untuk lemparan yang diminta.</p>
+                {game.combat.turn === "player" &&
+                  game.inventory.some((entry) => {
+                    const definition = getItemDefinition(entry.id);
+                    return (
+                      entry.qty > 0 &&
+                      definition?.use?.kind === "restore_hp" &&
+                      game.hero.hp < game.hero.maxHp
+                    );
+                  }) && (
+                    <div className="space-y-2">
+                      <p className="text-xs font-semibold text-zinc-400">
+                        Item pemulihan
+                      </p>
+                      {game.inventory
+                        .filter((entry) => {
+                          const definition = getItemDefinition(entry.id);
+                          return (
+                            entry.qty > 0 &&
+                            definition?.use?.kind === "restore_hp" &&
+                            game.hero.hp < game.hero.maxHp
+                          );
+                        })
+                        .map((entry) => (
+                          <button
+                            key={entry.id}
+                            type="button"
+                            onClick={() =>
+                              runCombatAction({
+                                type: "item",
+                                itemId: entry.id,
+                              })
+                            }
+                            className={`${button} w-full`}
+                          >
+                            Gunakan{" "}
+                            {getItemDefinition(entry.id)?.name ?? entry.id} ×
+                            {entry.qty}
+                          </button>
+                        ))}
+                    </div>
+                  )}
+                <p className="text-xs text-amber-400">
+                  Gunakan tombol dadu di kanan bawah untuk lemparan yang
+                  diminta.
+                </p>
               </section>
             ) : null}
 
-            {!game.combat && game.locationId === "kota-ambar" && game.currentPlaceId === "market" && characterStatus === "alive" && (
-              <section className="space-y-3 border-b border-zinc-800 py-5">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-sm font-semibold text-zinc-300">Pasar Kota Ambar</h3>
-                    <p className="mt-1 text-xs text-zinc-500">Beli perlengkapan dan kebutuhan perjalanan.</p>
-                  </div>
-                  <p className="text-sm font-semibold text-amber-400">{game.gold} gp</p>
-                </div>
-                <div className="grid grid-cols-1 gap-2">
-                  {getShopStock().map(({ definition, buyPrice }) => (
-                    <div key={definition.id} className="flex items-center gap-3 rounded-lg border border-zinc-800 p-3">
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm text-zinc-200">{definition.name}</p>
-                        <p className="text-xs text-zinc-500">{definition.description}</p>
-                        <p className="mt-1 text-xs text-amber-400">{buyPrice} gp</p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={sending || game.gold < buyPrice}
-                        onClick={() => handleBuy(definition.id)}
-                        className="rounded border border-amber-700 px-3 py-2 text-xs text-amber-400 hover:bg-amber-500/10 disabled:opacity-40"
-                      >
-                        Beli
-                      </button>
+            {!game.combat &&
+              game.locationId === "kota-ambar" &&
+              game.currentPlaceId === "market" &&
+              characterStatus === "alive" && (
+                <section className="space-y-3 border-b border-zinc-800 py-5">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-sm font-semibold text-zinc-300">
+                        Pasar Kota Ambar
+                      </h3>
+                      <p className="mt-1 text-xs text-zinc-500">
+                        Beli perlengkapan dan kebutuhan perjalanan.
+                      </p>
                     </div>
-                  ))}
-                </div>
-                <div className="rounded-lg border border-zinc-800 p-3">
-                  <p className="text-sm font-medium text-zinc-200">Pekerjaan harian</p>
-                  <p className="mt-1 text-xs text-zinc-500">Bekerja selama 4 jam dan menerima 8 gp. Waktu dan kebutuhan karakter tetap berjalan.</p>
-                  <button
-                    type="button"
-                    disabled={sending}
-                    onClick={handleTownWork}
-                    className="mt-3 rounded border border-zinc-700 px-3 py-2 text-xs text-zinc-200 hover:border-amber-500 disabled:opacity-40"
-                  >
-                    Ambil pekerjaan · 8 gp
-                  </button>
-                </div>
-              </section>
-            )}
+                    <p className="text-sm font-semibold text-amber-400">
+                      {game.gold} gp
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2">
+                    {getShopStock().map(({ definition, buyPrice }) => (
+                      <div
+                        key={definition.id}
+                        className="flex items-center gap-3 rounded-lg border border-zinc-800 p-3"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm text-zinc-200">
+                            {definition.name}
+                          </p>
+                          <p className="text-xs text-zinc-500">
+                            {definition.description}
+                          </p>
+                          <p className="mt-1 text-xs text-amber-400">
+                            {buyPrice} gp
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={sending || game.gold < buyPrice}
+                          onClick={() => handleBuy(definition.id)}
+                          className="rounded border border-amber-700 px-3 py-2 text-xs text-amber-400 hover:bg-amber-500/10 disabled:opacity-40"
+                        >
+                          Beli
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="rounded-lg border border-zinc-800 p-3">
+                    <p className="text-sm font-medium text-zinc-200">
+                      Pekerjaan harian
+                    </p>
+                    <p className="mt-1 text-xs text-zinc-500">
+                      Bekerja selama 4 jam dan menerima 8 gp. Waktu dan
+                      kebutuhan karakter tetap berjalan.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={sending}
+                      onClick={handleTownWork}
+                      className="mt-3 rounded border border-zinc-700 px-3 py-2 text-xs text-zinc-200 hover:border-amber-500 disabled:opacity-40"
+                    >
+                      Ambil pekerjaan · 8 gp
+                    </button>
+                  </div>
+                </section>
+              )}
 
             <section className="space-y-3 py-5">
               <h3 className="text-sm font-semibold text-zinc-300">Aksi</h3>
@@ -1050,7 +1321,10 @@ export default function PlayPage() {
                   </Link>
                 </div>
               ) : game.combat ? (
-                <p className="text-sm text-zinc-500">Aksi bebas dinonaktifkan selama pertarungan. Selesaikan combat atau melarikan diri.</p>
+                <p className="text-sm text-zinc-500">
+                  Aksi bebas dinonaktifkan selama pertarungan. Selesaikan combat
+                  atau melarikan diri.
+                </p>
               ) : (
                 <form onSubmit={send} className="flex gap-2 pt-2">
                   <input
@@ -1125,7 +1399,9 @@ export default function PlayPage() {
                         />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-zinc-100">Gold</p>
+                        <p className="text-sm font-medium text-zinc-100">
+                          Gold
+                        </p>
                         <p className="mt-1 text-xs text-zinc-500">Mata uang</p>
                       </div>
                       <p className="shrink-0 text-sm font-semibold text-amber-400">
@@ -1201,16 +1477,27 @@ export default function PlayPage() {
                                     Equip
                                   </button>
                                 )}
-                                {game.locationId === "kota-ambar" && game.currentPlaceId === "market" && (definition.value ?? 0) > 0 && definition.category !== "special" && definition.category !== "currency" && (
-                                  <button
-                                    type="button"
-                                    disabled={sending}
-                                    onClick={() => handleSell(item.id)}
-                                    className="rounded border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:border-amber-500 hover:text-amber-400 disabled:opacity-40"
-                                  >
-                                    Jual 1 · {Math.max(1, Math.floor((definition.value ?? 0) * 0.5))} gp
-                                  </button>
-                                )}
+                                {game.locationId === "kota-ambar" &&
+                                  game.currentPlaceId === "market" &&
+                                  (definition.value ?? 0) > 0 &&
+                                  definition.category !== "special" &&
+                                  definition.category !== "currency" && (
+                                    <button
+                                      type="button"
+                                      disabled={sending}
+                                      onClick={() => handleSell(item.id)}
+                                      className="rounded border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:border-amber-500 hover:text-amber-400 disabled:opacity-40"
+                                    >
+                                      Jual 1 ·{" "}
+                                      {Math.max(
+                                        1,
+                                        Math.floor(
+                                          (definition.value ?? 0) * 0.5,
+                                        ),
+                                      )}{" "}
+                                      gp
+                                    </button>
+                                  )}
                               </div>
                             </div>
                           </div>
@@ -1235,33 +1522,67 @@ export default function PlayPage() {
             <div className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900">
               <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
                 <div>
-                  <p className="text-xs uppercase tracking-[0.18em] text-amber-500">Character</p>
-                  <h2 className="mt-1 text-lg font-semibold text-zinc-100">{hero.name}</h2>
+                  <p className="text-xs uppercase tracking-[0.18em] text-amber-500">
+                    Character
+                  </p>
+                  <h2 className="mt-1 text-lg font-semibold text-zinc-100">
+                    {hero.name}
+                  </h2>
                   <p className="text-xs text-zinc-400">
-                    Level {hero.level} · {RACES[hero.race].label} · {CLASSES[hero.heroClass].label}
+                    Level {hero.level} · {RACES[hero.race].label} ·{" "}
+                    {CLASSES[hero.heroClass].label}
                   </p>
                 </div>
                 <div className="rounded-md border border-amber-800/70 px-3 py-2 text-center">
-                  <p className="text-[10px] uppercase tracking-wider text-zinc-500">Gold</p>
-                  <p className="text-sm font-semibold text-amber-400">{game.gold} gp</p>
+                  <p className="text-[10px] uppercase tracking-wider text-zinc-500">
+                    Gold
+                  </p>
+                  <p className="text-sm font-semibold text-amber-400">
+                    {game.gold} gp
+                  </p>
                 </div>
               </div>
 
               <div className="grid grid-cols-[1fr_1.1fr_1fr] items-center gap-2 px-3 py-4">
                 <div className="space-y-2">
-                  {equipmentSlots.slice(0, 5).map(({id,label}) => {
+                  {equipmentSlots.slice(0, 5).map(({ id, label }) => {
                     const itemId = equipment[id];
                     const item = itemId ? getItemDefinition(itemId) : undefined;
                     return (
-                      <div key={id} className="min-w-0 rounded-lg border border-zinc-700 bg-zinc-950 p-2 text-center">
-                        <p className="truncate text-[10px] text-zinc-500">{label}</p>
+                      <div
+                        key={id}
+                        className="min-w-0 rounded-lg border border-zinc-700 bg-zinc-950 p-2 text-center"
+                      >
+                        <p className="truncate text-[10px] text-zinc-500">
+                          {label}
+                        </p>
                         <div className="mx-auto mt-1 flex h-11 w-11 items-center justify-center overflow-hidden rounded border border-zinc-800 bg-zinc-900">
                           {item?.image ? (
-                            <img src={item.image} alt={item.name} className="h-full w-full object-contain" onError={(e) => { e.currentTarget.style.display = "none"; }} />
-                          ) : <span className="text-xs text-zinc-600">—</span>}
+                            <img
+                              src={item.image}
+                              alt={item.name}
+                              className="h-full w-full object-contain"
+                              onError={(e) => {
+                                e.currentTarget.style.display = "none";
+                              }}
+                            />
+                          ) : (
+                            <span className="text-xs text-zinc-600">—</span>
+                          )}
                         </div>
-                        <p className="mt-1 truncate text-[10px] text-zinc-300">{item?.name ?? "Kosong"}</p>
-                        {itemId && <button type="button" disabled={sending} onClick={() => handleUnequip(id)} className="mt-1 text-[10px] text-amber-500 disabled:opacity-40">Unequip</button>}
+                        <p className="mt-1 truncate text-[10px] text-zinc-300">
+                          {item?.name ?? "Kosong"}
+                        </p>
+                        {itemId && (
+                          <button
+                            type="button"
+                            disabled={sending}
+                            onClick={() => handleUnequip(id)}
+                            className="mt-1 text-[10px] text-amber-500 disabled:opacity-40"
+                          >
+                            Unequip
+                          </button>
+                        )}
                       </div>
                     );
                   })}
@@ -1276,25 +1597,56 @@ export default function PlayPage() {
                     />
                   </div>
                   <div className="mt-2 flex items-center gap-2">
-                    <img src={`/assets/characters/${hero.heroClass}.png`} alt={CLASSES[hero.heroClass].label} className="h-8 w-8 rounded border border-zinc-700 object-contain" />
-                    <span className="text-[10px] text-zinc-400">{CLASSES[hero.heroClass].label}</span>
+                    <img
+                      src={`/assets/characters/${hero.heroClass}.png`}
+                      alt={CLASSES[hero.heroClass].label}
+                      className="h-8 w-8 rounded border border-zinc-700 object-contain"
+                    />
+                    <span className="text-[10px] text-zinc-400">
+                      {CLASSES[hero.heroClass].label}
+                    </span>
                   </div>
                 </div>
 
                 <div className="space-y-2">
-                  {equipmentSlots.slice(5).map(({id,label}) => {
+                  {equipmentSlots.slice(5).map(({ id, label }) => {
                     const itemId = equipment[id];
                     const item = itemId ? getItemDefinition(itemId) : undefined;
                     return (
-                      <div key={id} className="min-w-0 rounded-lg border border-zinc-700 bg-zinc-950 p-2 text-center">
-                        <p className="truncate text-[10px] text-zinc-500">{label}</p>
+                      <div
+                        key={id}
+                        className="min-w-0 rounded-lg border border-zinc-700 bg-zinc-950 p-2 text-center"
+                      >
+                        <p className="truncate text-[10px] text-zinc-500">
+                          {label}
+                        </p>
                         <div className="mx-auto mt-1 flex h-11 w-11 items-center justify-center overflow-hidden rounded border border-zinc-800 bg-zinc-900">
                           {item?.image ? (
-                            <img src={item.image} alt={item.name} className="h-full w-full object-contain" onError={(e) => { e.currentTarget.style.display = "none"; }} />
-                          ) : <span className="text-xs text-zinc-600">—</span>}
+                            <img
+                              src={item.image}
+                              alt={item.name}
+                              className="h-full w-full object-contain"
+                              onError={(e) => {
+                                e.currentTarget.style.display = "none";
+                              }}
+                            />
+                          ) : (
+                            <span className="text-xs text-zinc-600">—</span>
+                          )}
                         </div>
-                        <p className="mt-1 truncate text-[10px] text-zinc-300">{item?.name ?? "Kosong"}</p>
-                        {itemId && <button type="button" disabled={sending} onClick={() => handleUnequip(id)} className="mt-1 text-[10px] text-amber-500 disabled:opacity-40">Unequip</button>}
+                        <p className="mt-1 truncate text-[10px] text-zinc-300">
+                          {item?.name ?? "Kosong"}
+                        </p>
+                        {itemId && (
+                          <button
+                            type="button"
+                            disabled={sending}
+                            onClick={() => handleUnequip(id)}
+                            className="mt-1 text-[10px] text-amber-500 disabled:opacity-40"
+                          >
+                            Unequip
+                          </button>
+                        )}
                       </div>
                     );
                   })}
@@ -1303,22 +1655,45 @@ export default function PlayPage() {
 
               <div className="border-t border-zinc-800 px-4 py-3">
                 <div className="mb-2 flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Health</span>
-                  <span className="text-sm font-semibold tabular-nums text-red-400">{hero.hp} / {hero.maxHp} HP</span>
+                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                    Health
+                  </span>
+                  <span className="text-sm font-semibold tabular-nums text-red-400">
+                    {hero.hp} / {hero.maxHp} HP
+                  </span>
                 </div>
-                <div className="h-2.5 overflow-hidden rounded-full bg-zinc-800" role="progressbar" aria-label="Health Points" aria-valuemin={0} aria-valuemax={hero.maxHp} aria-valuenow={Math.max(0, Math.min(hero.maxHp, hero.hp))}>
-                  <div className="h-full rounded-full bg-red-600 transition-all duration-300" style={{ width: `${hero.maxHp > 0 ? Math.max(0, Math.min(100, (hero.hp / hero.maxHp) * 100)) : 0}%` }} />
+                <div
+                  className="h-2.5 overflow-hidden rounded-full bg-zinc-800"
+                  role="progressbar"
+                  aria-label="Health Points"
+                  aria-valuemin={0}
+                  aria-valuemax={hero.maxHp}
+                  aria-valuenow={Math.max(0, Math.min(hero.maxHp, hero.hp))}
+                >
+                  <div
+                    className="h-full rounded-full bg-red-600 transition-all duration-300"
+                    style={{
+                      width: `${hero.maxHp > 0 ? Math.max(0, Math.min(100, (hero.hp / hero.maxHp) * 100)) : 0}%`,
+                    }}
+                  />
                 </div>
               </div>
             </div>
 
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-300">Inventory</h3>
-                <span className="text-xs text-zinc-500">{game.inventory.reduce((sum, item) => sum + item.qty, 0)} items</span>
+                <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-300">
+                  Inventory
+                </h3>
+                <span className="text-xs text-zinc-500">
+                  {game.inventory.reduce((sum, item) => sum + item.qty, 0)}{" "}
+                  items
+                </span>
               </div>
               {game.inventory.length === 0 ? (
-                <p className="rounded-lg border border-zinc-800 p-4 text-sm text-zinc-500">Inventory kosong.</p>
+                <p className="rounded-lg border border-zinc-800 p-4 text-sm text-zinc-500">
+                  Inventory kosong.
+                </p>
               ) : (
                 <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
                   {game.inventory.map((item, index) => {
@@ -1326,15 +1701,48 @@ export default function PlayPage() {
                     if (!definition) return null;
                     const canEquip = Boolean(definition.slot);
                     return (
-                      <div key={`${item.id}-${index}`} className="min-w-0 rounded-lg border border-zinc-800 bg-zinc-900 p-2">
+                      <div
+                        key={`${item.id}-${index}`}
+                        className="min-w-0 rounded-lg border border-zinc-800 bg-zinc-900 p-2"
+                      >
                         <div className="relative flex aspect-square items-center justify-center overflow-hidden rounded-md border border-zinc-700 bg-zinc-950">
-                          <span className="absolute text-lg font-semibold text-zinc-700">{definition.name.slice(0, 2).toUpperCase()}</span>
-                          {definition.image && <img src={definition.image} alt={definition.name} className="relative z-10 h-full w-full object-contain" onError={(e) => { e.currentTarget.style.display = "none"; }} />}
-                          {item.qty > 1 && <span className="absolute bottom-1 right-1 z-20 rounded bg-black/80 px-1.5 py-0.5 text-[10px] text-white">×{item.qty}</span>}
+                          <span className="absolute text-lg font-semibold text-zinc-700">
+                            {definition.name.slice(0, 2).toUpperCase()}
+                          </span>
+                          {definition.image && (
+                            <img
+                              src={definition.image}
+                              alt={definition.name}
+                              className="relative z-10 h-full w-full object-contain"
+                              onError={(e) => {
+                                e.currentTarget.style.display = "none";
+                              }}
+                            />
+                          )}
+                          {item.qty > 1 && (
+                            <span className="absolute bottom-1 right-1 z-20 rounded bg-black/80 px-1.5 py-0.5 text-[10px] text-white">
+                              ×{item.qty}
+                            </span>
+                          )}
                         </div>
-                        <p className="mt-2 line-clamp-2 min-h-8 text-[11px] leading-4 text-zinc-200">{definition.name}</p>
-                        {canEquip && <button type="button" disabled={sending || characterStatus !== "alive"} onClick={() => handleEquip(item.id)} className="mt-2 w-full rounded border border-amber-800 px-1 py-1.5 text-[10px] text-amber-400 disabled:opacity-40">Equip</button>}
-                        {!canEquip && <p className="mt-2 text-center text-[10px] text-zinc-600">×{item.qty}</p>}
+                        <p className="mt-2 line-clamp-2 min-h-8 text-[11px] leading-4 text-zinc-200">
+                          {definition.name}
+                        </p>
+                        {canEquip && (
+                          <button
+                            type="button"
+                            disabled={sending || characterStatus !== "alive"}
+                            onClick={() => handleEquip(item.id)}
+                            className="mt-2 w-full rounded border border-amber-800 px-1 py-1.5 text-[10px] text-amber-400 disabled:opacity-40"
+                          >
+                            Equip
+                          </button>
+                        )}
+                        {!canEquip && (
+                          <p className="mt-2 text-center text-[10px] text-zinc-600">
+                            ×{item.qty}
+                          </p>
+                        )}
                       </div>
                     );
                   })}
@@ -1345,29 +1753,119 @@ export default function PlayPage() {
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-lg border border-zinc-800 p-3">
                 <p className="text-xs text-zinc-500">Kenyang</p>
-                <p className="text-lg font-semibold">{100 - survival.hunger}/100</p>
+                <p className="text-lg font-semibold">
+                  {100 - survival.hunger}/100
+                </p>
               </div>
               <div className="rounded-lg border border-zinc-800 p-3">
                 <p className="text-xs text-zinc-500">Hidrasi</p>
-                <p className="text-lg font-semibold">{100 - survival.thirst}/100</p>
+                <p className="text-lg font-semibold">
+                  {100 - survival.thirst}/100
+                </p>
               </div>
             </div>
 
             <div className="border-t border-zinc-800 pt-4">
-              <h3 className="mb-3 text-sm font-semibold uppercase tracking-wider text-zinc-300">Attributes</h3>
+              <h3 className="mb-3 text-sm font-semibold uppercase tracking-wider text-zinc-300">
+                Attributes
+              </h3>
+              <p className="mb-3 text-xs text-zinc-400">
+                Armor Class{" "}
+                <span className="font-semibold text-amber-400">
+                  {getHeroArmorClass(game)}
+                </span>
+              </p>
+              <div className="mb-4 space-y-2 text-xs text-zinc-400">
+                <div>
+                  <p>
+                    XP{" "}
+                    <span className="font-semibold text-amber-400">
+                      {progress.xp}
+                      {progress.next !== null
+                        ? ` / ${progress.next}`
+                        : " (level maksimum)"}
+                    </span>
+                  </p>
+                  {progress.next !== null && (
+                    <div className="mt-1 h-1.5 overflow-hidden rounded bg-zinc-800">
+                      <div
+                        className="h-full bg-amber-500"
+                        style={{
+                          width: `${Math.max(0, Math.min(100, ((progress.xp - progress.floor) / (progress.next - progress.floor)) * 100))}%`,
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
+                {hero.heroClass === "mage" && (
+                  <p>
+                    Jatah spell{" "}
+                    <span className="font-semibold text-amber-400">
+                      {resources.spellSlots}/{maxSlots}
+                    </span>{" "}
+                    · pulih saat tidur
+                  </p>
+                )}
+                {hero.heroClass === "fighter" && (
+                  <p className="flex items-center gap-2">
+                    Second Wind:{" "}
+                    <span className="font-semibold text-amber-400">
+                      {resources.secondWindAvailable ? "siap" : "terpakai"}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={
+                        sending ||
+                        !!game.combat ||
+                        !resources.secondWindAvailable ||
+                        hero.hp >= hero.maxHp
+                      }
+                      onClick={requestSecondWindRoll}
+                      className="rounded border border-zinc-700 px-2 py-1 text-xs text-zinc-200 hover:border-amber-500 disabled:opacity-40"
+                    >
+                      Gunakan
+                    </button>
+                  </p>
+                )}
+                {weaponName && (
+                  <p>
+                    Senjata {weaponName}:{" "}
+                    <span
+                      className={
+                        weapon.broken
+                          ? "font-semibold text-red-400"
+                          : "font-semibold text-amber-400"
+                      }
+                    >
+                      {weapon.broken
+                        ? "rusak"
+                        : `${getDurability(game, weapon.id!)}/${DEFAULT_MAX_DURABILITY}`}
+                    </span>
+                  </p>
+                )}
+              </div>
               <div className="grid grid-cols-2 gap-x-5 gap-y-3">
                 {stats.map((stat) => {
                   const value = hero.stats[stat.key];
                   const mod = modifier(value);
                   return (
-                    <div key={stat.key} className="flex items-center justify-between border-b border-zinc-800 pb-2">
+                    <div
+                      key={stat.key}
+                      className="flex items-center justify-between border-b border-zinc-800 pb-2"
+                    >
                       <div>
                         <p className="text-sm text-zinc-200">{stat.label}</p>
-                        <p className="text-[10px] text-zinc-500">{stat.key.toUpperCase()}</p>
+                        <p className="text-[10px] text-zinc-500">
+                          {stat.key.toUpperCase()}
+                        </p>
                       </div>
                       <div className="flex items-center gap-3">
-                        <span className="text-lg font-semibold tabular-nums">{value}</span>
-                        <span className="w-7 text-right text-sm text-amber-400">{mod >= 0 ? `+${mod}` : mod}</span>
+                        <span className="text-lg font-semibold tabular-nums">
+                          {value}
+                        </span>
+                        <span className="w-7 text-right text-sm text-amber-400">
+                          {mod >= 0 ? `+${mod}` : mod}
+                        </span>
                       </div>
                     </div>
                   );
@@ -1378,7 +1876,9 @@ export default function PlayPage() {
             <div className="border-t border-zinc-800 pt-4">
               <h3 className="mb-2 text-sm font-semibold">Ras dan Class</h3>
               <p className="text-sm text-zinc-400">{RACES[hero.race].info}</p>
-              <p className="mt-1 text-sm text-zinc-400">{CLASSES[hero.heroClass].info}</p>
+              <p className="mt-1 text-sm text-zinc-400">
+                {CLASSES[hero.heroClass].info}
+              </p>
             </div>
           </section>
         )}

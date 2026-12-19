@@ -36,6 +36,12 @@ export interface Equipment {
   ring2: string | null;
 }
 
+/** Sumber daya yang pulih saat tidur. Opsional agar save lama tetap terbaca. */
+export interface HeroResources {
+  spellSlots: number;
+  secondWindAvailable: boolean;
+}
+
 export interface Hero {
   name: string;
   race: Race;
@@ -46,12 +52,25 @@ export interface Hero {
   maxHp: number;
   stats: Record<Stat, number>;
   equipment: Equipment;
+  resources?: HeroResources;
 }
 
 export interface Item {
   id: string;
   qty: number;
   durability?: number;
+}
+
+export interface WeaponStats {
+  damageDie: 4 | 6 | 8 | 10 | 12;
+  /** Bonus yang berlaku untuk lemparan serangan dan damage. */
+  bonus: number;
+  attackStat: Stat;
+}
+
+export interface ArmorStats {
+  /** Tambahan Armor Class bila dipakai pada slot equipment. */
+  acBonus: number;
 }
 
 export interface ItemDefinition {
@@ -63,6 +82,8 @@ export interface ItemDefinition {
   slot?: EquipmentSlot | "ring";
   image?: string;
   value?: number;
+  weapon?: WeaponStats;
+  armor?: ArmorStats;
 }
 
 export type WorldObjectStatus =
@@ -109,7 +130,9 @@ export type GameEventType =
   | "combat-end"
   | "purchase"
   | "sale"
-  | "work";
+  | "work"
+  | "level-up"
+  | "ability";
 
 export type DiceCheckOutcome =
   | "success"
@@ -145,6 +168,7 @@ export interface CombatEnemyState {
   damageDie: 4 | 6 | 8 | 10 | 12;
   damageBonus: number;
   xp: number;
+  initiativeBonus?: number;
   goldMin: number;
   goldMax: number;
   loot: { itemId: string; chance: number; quantity: number }[];
@@ -153,7 +177,10 @@ export interface CombatEnemyState {
 export interface CombatState {
   enemy: CombatEnemyState;
   round: number;
-  turn: "player" | "enemy";
+  /** "initiative": menunggu pemain melempar d20 inisiatif. */
+  turn: "initiative" | "player" | "enemy";
+  /** Total inisiatif musuh, dilempar server saat combat dimulai. */
+  enemyInitiative?: number;
   playerDefending: boolean;
   enemyStunned: boolean;
   status: "active";

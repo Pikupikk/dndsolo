@@ -13,7 +13,12 @@
       "weapon",
       "melee"
     ],
-    "image": "/assets/items/iron-sword.png"
+    "image": "/assets/items/iron-sword.png",
+    "weapon": {
+      "damageDie": 8,
+      "bonus": 0,
+      "attackStat": "str"
+    }
   },
   {
     "id": "dagger",
@@ -29,7 +34,12 @@
       "weapon",
       "light"
     ],
-    "image": "/assets/items/dagger.png"
+    "image": "/assets/items/dagger.png",
+    "weapon": {
+      "damageDie": 4,
+      "bonus": 0,
+      "attackStat": "dex"
+    }
   },
   {
     "id": "wooden-staff",
@@ -45,7 +55,12 @@
       "weapon",
       "arcane"
     ],
-    "image": "/assets/items/wooden-staff.png"
+    "image": "/assets/items/wooden-staff.png",
+    "weapon": {
+      "damageDie": 6,
+      "bonus": 0,
+      "attackStat": "str"
+    }
   },
   {
     "id": "traveler-clothes",
@@ -60,7 +75,10 @@
     "tags": [
       "clothing"
     ],
-    "image": "/assets/items/traveler-clothes.png"
+    "image": "/assets/items/traveler-clothes.png",
+    "armor": {
+      "acBonus": 0
+    }
   },
   {
     "id": "rusty-knife",
@@ -76,7 +94,12 @@
       "junk",
       "weapon"
     ],
-    "image": "/assets/items/rusty-knife.png"
+    "image": "/assets/items/rusty-knife.png",
+    "weapon": {
+      "damageDie": 4,
+      "bonus": -1,
+      "attackStat": "str"
+    }
   },
   {
     "id": "broken-buckle",
@@ -570,7 +593,10 @@
       "clothing",
       "cold-weather"
     ],
-    "image": "/assets/items/fine-travel-cloak.png"
+    "image": "/assets/items/fine-travel-cloak.png",
+    "armor": {
+      "acBonus": 0
+    }
   },
   {
     "id": "silvered-dagger",
@@ -586,7 +612,12 @@
       "weapon",
       "silvered"
     ],
-    "image": "/assets/items/silvered-dagger.png"
+    "image": "/assets/items/silvered-dagger.png",
+    "weapon": {
+      "damageDie": 4,
+      "bonus": 0,
+      "attackStat": "dex"
+    }
   },
   {
     "id": "amber-compass",
@@ -617,5 +648,43 @@
       "crafting"
     ],
     "image": "/assets/items/blackfen-reed.png"
+  },
+  {
+    "id": "leather-armor",
+    "name": "Zirah Kulit",
+    "description": "Zirah kulit tebal yang melindungi dada dan lengan tanpa terlalu membatasi gerak.",
+    "category": "equipment",
+    "stackable": false,
+    "slot": "body",
+    "rarity": "common",
+    "value": 20,
+    "weight": 6,
+    "tags": [
+      "armor",
+      "light"
+    ],
+    "armor": {
+      "acBonus": 2
+    },
+    "image": "/assets/items/leather-armor.png"
+  },
+  {
+    "id": "wooden-shield",
+    "name": "Perisai Kayu",
+    "description": "Perisai bundar dari kayu berlapis besi tipis.",
+    "category": "equipment",
+    "stackable": false,
+    "slot": "offHand",
+    "rarity": "common",
+    "value": 8,
+    "weight": 3,
+    "tags": [
+      "armor",
+      "shield"
+    ],
+    "armor": {
+      "acBonus": 1
+    },
+    "image": "/assets/items/wooden-shield.png"
   }
 ]

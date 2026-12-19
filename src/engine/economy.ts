@@ -21,6 +21,8 @@ const MARKET_ITEM_IDS = [
   "antidote-bitter",
   "dagger",
   "iron-sword",
+  "leather-armor",
+  "wooden-shield",
 ];
 
 export interface ShopItem {

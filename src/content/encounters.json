@@ -1,0 +1,46 @@
+{
+  "_catatan": "Peluang encounter dihitung setiap kali pemain TIBA di sebuah lokasi saat bepergian. Angka awal untuk playtest, bukan angka final GDD. Lokasi yang tidak tercantum (desa, kota) aman.",
+  "locations": {
+    "pemakaman": {
+      "chance": 0.1,
+      "pool": [{ "enemyId": "goblin-raider", "weight": 1 }]
+    },
+    "tambang-tua": {
+      "chance": 0.25,
+      "pool": [
+        { "enemyId": "goblin-raider", "weight": 3 },
+        { "enemyId": "bandit-scout", "weight": 1 }
+      ]
+    },
+    "hutan-rimbun": {
+      "chance": 0.25,
+      "pool": [
+        { "enemyId": "wild-wolf", "weight": 3 },
+        { "enemyId": "bandit-scout", "weight": 2 },
+        { "enemyId": "goblin-raider", "weight": 1 }
+      ]
+    },
+    "rawa-kabut": {
+      "chance": 0.35,
+      "pool": [
+        { "enemyId": "wild-wolf", "weight": 2 },
+        { "enemyId": "goblin-raider", "weight": 2 }
+      ]
+    },
+    "reruntuhan": {
+      "chance": 0.4,
+      "pool": [
+        { "enemyId": "goblin-raider", "weight": 3 },
+        { "enemyId": "bandit-scout", "weight": 2 }
+      ]
+    },
+    "gunung-kelam": {
+      "chance": 0.4,
+      "pool": [
+        { "enemyId": "wild-wolf", "weight": 2 },
+        { "enemyId": "goblin-raider", "weight": 2 },
+        { "enemyId": "bandit-scout", "weight": 2 }
+      ]
+    }
+  }
+}
